@@ -118,8 +118,9 @@ extension CalibrationEngine {
         record.terminationReason = "Fixed gamma gain tested"
     }
 
-    /// Pass after pass from `first`, each multiplying the residual correction into the cumulative
-    /// gains, until a pass ends the session or `maximumPasses` is reached.
+    /// Pass after pass from `first`, multiplying each residual correction into the cumulative gains,
+    /// until a pass or the predicted luminance of its residual ends the session, or `maximumPasses`
+    /// passes have run.
     private func correctInPasses(
         from first: RGBGains,
         before: Double,

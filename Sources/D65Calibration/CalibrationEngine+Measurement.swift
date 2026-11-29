@@ -17,9 +17,9 @@ extension CalibrationEngine {
         let ambient: XYZ
     }
 
-    /// Show `patch` and collect one sampling window from the probe. The record gets the attempt,
-    /// with its samples or its failure, and the measurement when there is one; a failure other than
-    /// cancellation also names the patch as the failed phase.
+    /// Show `patch` and collect one sampling window from the probe. Once the window opens, the record
+    /// gets the attempt, with its samples or its failure, and the measurement when there is one; a
+    /// failure there other than cancellation also names the patch as the failed phase.
     func measure(
         _ patch: CalibrationPatch,
         record: inout ExperimentRecord,
