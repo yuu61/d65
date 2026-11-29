@@ -96,6 +96,8 @@ public enum CAM16 {
         -0.002079, 0.048952, 0.953127,
     ])
 
+    // swiftlint:disable identifier_name - symbols follow Li et al. (2017) and CIE 248:2022
+
     /// XYZ (Y = 100 scale) to CAM16 J, C, h, M.
     public static func appearance(of xyz: XYZ, in conditions: ViewingConditions) -> Appearance {
         let surround = conditions.surround.parameters
@@ -143,6 +145,8 @@ public enum CAM16 {
         let h = appearance.hue * .pi / 180
         return UCS(lightness: J, a: M * cos(h), b: M * sin(h))
     }
+
+    // swiftlint:enable identifier_name
 
     /// Euclidean ΔE' in CAM16-UCS (K_L = 1).
     public static func deltaE(_ lhs: XYZ, _ rhs: XYZ, in conditions: ViewingConditions = .displayD65) -> Double {

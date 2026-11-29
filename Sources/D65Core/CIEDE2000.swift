@@ -12,6 +12,8 @@ public struct Lab: Codable, Hashable, Sendable {
         self.b = b
     }
 
+    // swiftlint:disable identifier_name - symbols follow the CIELAB definition in CIE 15
+
     public init(xyz: XYZ, white: XYZ = Chromaticity.d65.xyz()) {
         let epsilon = 216.0 / 24_389.0
         let kappa = 24_389.0 / 27.0
@@ -28,9 +30,13 @@ public struct Lab: Codable, Hashable, Sendable {
         a = 500 * (fx - fy)
         b = 200 * (fy - fz)
     }
+
+    // swiftlint:enable identifier_name
 }
 
 public enum ColorDifference {
+    // swiftlint:disable identifier_name - symbols follow Sharma, Wu & Dalal (2005)
+
     /// CIEDE2000 colour difference (kL = kC = kH = 1).
     ///
     /// Reference: Sharma, Wu & Dalal (2005), "The CIEDE2000 Color-Difference
@@ -115,6 +121,8 @@ public enum ColorDifference {
 
         return (termL * termL + termC * termC + termH * termH + rt * termC * termH).squareRoot()
     }
+
+    // swiftlint:enable identifier_name
 
     public static func deltaE00(_ lhs: XYZ, _ rhs: XYZ, white: XYZ = Chromaticity.d65.xyz()) -> Double {
         deltaE00(Lab(xyz: lhs, white: white), Lab(xyz: rhs, white: white))
