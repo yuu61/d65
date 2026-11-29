@@ -108,9 +108,12 @@ swift build
 
 `D65Windows.exe` is the tray agent, the counterpart of the Mac's menu-bar agent. It holds each
 display's kept correction, reapplies it after a display change or when the monitors come back on,
-and restores the displays on Quit, sign-out and shutdown. *Calibrate Display…* in its tray menu
-opens the session window: the Mac's five steps (Prepare, Connect, Place, Measure, Review) on the
-same shared flow, with Keep storing the result for the agent to hold.
+and restores the displays on Quit, sign-out and shutdown. A left click on the tray icon opens the
+flyout, like the Mac's menu-bar popover: each display's correction switch and its DDC/CI brightness,
+contrast and volume sliders (a value is written when the slider is released). A right click opens the
+menu. *Calibrate Display…* in either opens the session window: the Mac's five steps (Prepare,
+Connect, Place, Measure, Review) on the same shared flow, with Keep storing the result for the agent
+to hold.
 
 ```powershell
 swift build --product D65Windows
