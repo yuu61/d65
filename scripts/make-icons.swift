@@ -438,14 +438,8 @@ func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
         let afterNext = pts[min(index + 2, pts.count - 1)]
         arc.addCurve(
             to: next,
-            control1: CGPoint(
-                x: current.x + (next.x - previous.x) / 6,
-                y: current.y + (next.y - previous.y) / 6,
-            ),
-            control2: CGPoint(
-                x: next.x - (afterNext.x - current.x) / 6,
-                y: next.y - (afterNext.y - current.y) / 6,
-            ),
+            control1: CGPoint(x: current.x + (next.x - previous.x) / 6, y: current.y + (next.y - previous.y) / 6),
+            control2: CGPoint(x: next.x - (afterNext.x - current.x) / 6, y: next.y - (afterNext.y - current.y) / 6),
         )
     }
     guard let start = pts.first, let end = pts.last else {
