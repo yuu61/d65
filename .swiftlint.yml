@@ -88,6 +88,24 @@ opening_brace:
   ignore_multiline_statement_conditions: true
   ignore_multiline_function_signatures: true
 
+# 型の中の順序。既定と同じだが、deinit は init の直後に置く（SwiftFormat の organizeDeclarations が
+# init と deinit を同じ組にまとめるため）。
+type_contents_order:
+  order:
+    - [case]
+    - [type_alias, associated_type]
+    - [subtype]
+    - [type_property]
+    - [instance_property]
+    - [ib_inspectable]
+    - [ib_outlet]
+    - [initializer, deinitializer]
+    - [type_method]
+    - [view_life_cycle_method]
+    - [ib_action, ib_segue_action]
+    - [other_method]
+    - [subscript]
+
 # 複数行のコレクションは末尾にカンマを付ける（SwiftFormat の trailingCommas）。
 trailing_comma:
   mandatory_comma: true
