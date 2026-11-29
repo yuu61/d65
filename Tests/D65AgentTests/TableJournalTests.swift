@@ -42,11 +42,13 @@ final class TableJournalTests: XCTestCase {
     private let gains = RGBGains(r: 0.98, g: 1, b: 0.9)
     private var url: URL!
 
-    override func setUp() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func setUp() async throws {
         url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "/TableJournal.json")
     }
 
-    override func tearDown() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 

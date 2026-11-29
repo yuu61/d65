@@ -211,7 +211,8 @@ final class CorrectionAgentTests: XCTestCase {
     private var platform: FakePlatform!
     private var store: CorrectionStore!
 
-    override func setUp() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         platform = FakePlatform()
         platform.displays = [k27]
@@ -219,7 +220,8 @@ final class CorrectionAgentTests: XCTestCase {
         store = CorrectionStore(url: directory.appendingPathComponent("Corrections.json"))
     }
 
-    override func tearDown() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
     }
 

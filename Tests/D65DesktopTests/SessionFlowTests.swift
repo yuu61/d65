@@ -187,7 +187,8 @@ final class SessionFlowTests: XCTestCase {
     private var host: FakeHost!
     private var cues: [SessionCue] = []
 
-    override func setUp() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         journal = Journal()
         keeper = FakeKeeper(journal: journal)
@@ -195,7 +196,8 @@ final class SessionFlowTests: XCTestCase {
         cues = []
     }
 
-    override func tearDown() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
     }
 
