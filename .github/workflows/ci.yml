@@ -155,5 +155,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
             "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
           unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
-          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/mac.log" Apps/D65Mac
-          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/probe.log" Apps/D65Probe
+          status=0
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/mac.log" Apps/D65Mac || status=1
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/probe.log" Apps/D65Probe || status=1
+          exit "$status"
