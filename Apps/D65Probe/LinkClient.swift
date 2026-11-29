@@ -29,8 +29,8 @@ final class LinkClient {
         var info = utsname()
         uname(&info)
         let capacity = MemoryLayout.size(ofValue: info.machine)
-        return withUnsafePointer(to: &info.machine) {
-            $0.withMemoryRebound(to: CChar.self, capacity: capacity) { String(cString: $0) }
+        return withUnsafePointer(to: &info.machine) { machine in
+            machine.withMemoryRebound(to: CChar.self, capacity: capacity) { String(cString: $0) }
         }
     }
 
@@ -63,12 +63,12 @@ final class LinkClient {
         }
         let parameters = NWParameters.tcp
         parameters.includePeerToPeer = true
-        let browser = NWBrowser(for: .bonjour(type: Link.serviceType, domain: nil), using: parameters)
-        self.browser = browser
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        let newBrowser = NWBrowser(for: .bonjour(type: Link.serviceType, domain: nil), using: parameters)
+        browser = newBrowser
+        newBrowser.browseResultsChangedHandler = { [weak self] results, _ in
             Task { @MainActor in self?.connectIfNeeded(results, parameters: parameters) }
         }
-        browser.stateUpdateHandler = { [weak self] state in
+        newBrowser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 switch state {
                 case let .failed(error), let .waiting(error):
@@ -88,7 +88,7 @@ final class LinkClient {
                 }
             }
         }
-        browser.start(queue: .main)
+        newBrowser.start(queue: .main)
         onStatus?("Searching for D65…")
         onEvent?(.searching)
     }
@@ -102,7 +102,7 @@ final class LinkClient {
     }
 
     /// Sample from the sensor. During placement it is a preview; during a patch it is tagged.
-    func sendSample(_ sample: MeasurementSample, stable: Bool = true) {
+    func sendSample(_ sample: MeasurementSample, stable: Bool) {
         if let request {
             guard stable else {
                 return
@@ -154,9 +154,10 @@ final class LinkClient {
                 case .ready:
                     self.onStatus?("Connected")
                     self.onEvent?(.connected)
+                    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
                     self.send(.helloV2(
                         deviceModel: Self.deviceModel,
-                        build: "probe \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"); iOS \(UIDevice.current.systemVersion)",
+                        build: "probe \(version); iOS \(UIDevice.current.systemVersion)",
                         protocolVersion: Link.protocolVersion,
                     ))
                     self.receive(candidate)
@@ -234,7 +235,9 @@ final class LinkClient {
         guard let data = try? MessageFraming.encode(message) else {
             return
         }
-        connection?.send(content: data, completion: .contentProcessed { _ in })
+        connection?.send(content: data, completion: .contentProcessed { _ in
+            // Not handled here: a broken connection reaches lost() through its state handler or receive().
+        })
     }
 
     private func handle(_ message: CalibrationMessage) {

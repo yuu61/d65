@@ -8,6 +8,7 @@ import UIKit
 /// Haptic diagnostics under dev.tinnci.d65.probe / haptics. Debug builds mirror them to stdout so
 /// `devicectl device process launch --console` shows why a cue was or wasn't felt.
 private let hapticLog = Logger(subsystem: "dev.tinnci.d65.probe", category: "haptics")
+
 private func note(_ message: String, error: Bool = false) {
     if error {
         hapticLog.error("\(message, privacy: .public)")
@@ -180,21 +181,25 @@ final class ProbeHaptics {
         playbackToken = token
         policy.playbackBegan()
         do {
-            let engine = try hapticEngine()
-            try engine.start()
-            let events = plan.pulses.map {
-                CHHapticEvent(eventType: .hapticTransient, parameters: [
-                    .init(parameterID: .hapticIntensity, value: Float($0.intensity)),
-                    .init(parameterID: .hapticSharpness, value: Float($0.sharpness)),
-                ], relativeTime: $0.time)
+            let readyEngine = try hapticEngine()
+            try readyEngine.start()
+            let events = plan.pulses.map { pulse in
+                CHHapticEvent(
+                    eventType: .hapticTransient,
+                    parameters: [
+                        .init(parameterID: .hapticIntensity, value: Float(pulse.intensity)),
+                        .init(parameterID: .hapticSharpness, value: Float(pulse.sharpness)),
+                    ],
+                    relativeTime: pulse.time,
+                )
             }
             let pattern = try CHHapticPattern(events: events, parameters: [])
-            let player = try engine.makeAdvancedPlayer(with: pattern)
-            self.player = player
-            player.completionHandler = { [weak self] _ in
+            let patternPlayer = try readyEngine.makeAdvancedPlayer(with: pattern)
+            player = patternPlayer
+            patternPlayer.completionHandler = { [weak self] _ in
                 Task { @MainActor in self?.finished(token) }
             }
-            try player.start(atTime: CHHapticTimeImmediate)
+            try patternPlayer.start(atTime: CHHapticTimeImmediate)
             note("played \(plan.cue) " + plan.pulses
                 .map { String(format: "%.2f", $0.intensity) }
                 .joined(separator: "/"))
@@ -253,29 +258,29 @@ final class ProbeHaptics {
             note("this device reports no haptics support", error: true)
             throw HapticError.unsupported
         }
-        let engine = try CHHapticEngine()
-        engine.playsHapticsOnly = true
-        engine.isAutoShutdownEnabled = true
-        engine.resetHandler = { [weak self, weak engine] in
+        let newEngine = try CHHapticEngine()
+        newEngine.playsHapticsOnly = true
+        newEngine.isAutoShutdownEnabled = true
+        newEngine.resetHandler = { [weak self, weak newEngine] in
             note("engine reset by the system")
             Task { @MainActor in
-                guard let self, let engine, self.engine === engine else {
+                guard let self, let newEngine, self.engine === newEngine else {
                     return
                 }
                 self.cancelPlayback()
                 self.engine = nil
             }
         }
-        engine.stoppedHandler = { [weak self, weak engine] reason in
+        newEngine.stoppedHandler = { [weak self, weak newEngine] reason in
             note("engine stopped (reason \(reason.rawValue))")
             Task { @MainActor in
-                guard let self, let engine, self.engine === engine else {
+                guard let self, let newEngine, self.engine === newEngine else {
                     return
                 }
                 self.cancelPlayback()
             }
         }
-        self.engine = engine
-        return engine
+        engine = newEngine
+        return newEngine
     }
 }

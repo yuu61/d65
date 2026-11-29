@@ -59,23 +59,27 @@ final class TrueDepthAlignmentAssist {
                     } else {
                         self.publish(reading)
                         if let distance = reading.distanceMeters, distance <= 0.20 {
-                            self.stop(message: "Depth camera off. Finish placement against the outline by contact.")
+                            let message = "Depth camera off. Finish placement against the outline by contact."
+                            self.stop(finalStatus: .finished, message: message)
                         }
                     }
                 }
             }
             timeout = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                self?.stop(message: "Depth assist timed out. Use the outline or retry before contact.")
+                let message = "Depth assist timed out. Use the outline or retry before contact."
+                self?.stop(finalStatus: .finished, message: message)
             }
         }
     }
 
+    /// The ordinary stop: the camera goes off and the reading ends as finished.
+    func stop() {
+        stop(finalStatus: .finished, message: "Depth camera off. Use the outline and hold still for measurement.")
+    }
+
     /// Shutdown completion, not a UI state change, releases the colour-sampling gate.
-    func stop(
-        finalStatus: DepthAlignmentReading.Status = .finished,
-        message: String = "Depth camera off. Use the outline and hold still for measurement.",
-    ) {
+    private func stop(finalStatus: DepthAlignmentReading.Status, message: String) {
         guard requested, !stopping else {
             return
         }
@@ -250,13 +254,13 @@ private final class TrueDepthCapture: NSObject, AVCaptureDepthDataOutputDelegate
             let device = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front),
             let format = device.formats.first(where: { !$0.supportedDepthDataFormats.isEmpty }),
             let depthFormat = format.supportedDepthDataFormats
-                .filter({
-                    let type = CMFormatDescriptionGetMediaSubType($0.formatDescription)
+                .filter({ candidate in
+                    let type = CMFormatDescriptionGetMediaSubType(candidate.formatDescription)
                     return type == kCVPixelFormatType_DepthFloat16 || type == kCVPixelFormatType_DepthFloat32
                 })
-                .max(by: {
-                    CMVideoFormatDescriptionGetDimensions($0.formatDescription)
-                        .width < CMVideoFormatDescriptionGetDimensions($1.formatDescription).width
+                .max(by: { lhs, rhs in
+                    CMVideoFormatDescriptionGetDimensions(lhs.formatDescription)
+                        .width < CMVideoFormatDescriptionGetDimensions(rhs.formatDescription).width
                 })
         else {
             throw CaptureError.unsupported
