@@ -36,6 +36,12 @@ public struct Lab: Codable, Hashable, Sendable {
 
 /// Colour differences between two stimuli, as CIEDE2000 ΔE00.
 public enum ColorDifference {
+    /// CIEDE2000 between two tristimulus values, each converted to L*a*b* under `white`.
+    /// All three must be on one luminance scale; the default white is D65 at Y = 1.
+    public static func deltaE00(_ lhs: XYZ, _ rhs: XYZ, white: XYZ = Chromaticity.d65.xyz()) -> Double {
+        deltaE00(Lab(xyz: lhs, white: white), Lab(xyz: rhs, white: white))
+    }
+
     // swiftlint:disable identifier_name - symbols follow Sharma, Wu & Dalal (2005)
 
     /// CIEDE2000 colour difference (kL = kC = kH = 1).
@@ -44,37 +50,69 @@ public enum ColorDifference {
     /// Formula: Implementation Notes, Supplementary Test Data, and
     /// Mathematical Observations".
     public static func deltaE00(_ lhs: Lab, _ rhs: Lab) -> Double {
-        let l1 = lhs.l, a1 = lhs.a, b1 = lhs.b
-        let l2 = rhs.l, a2 = rhs.a, b2 = rhs.b
+        let l1 = lhs.l
+        let l2 = rhs.l
+
+        // Step 1: C′ and h′ (eq. 2–7).
+        let g = neutralAdjustment(lhs, rhs)
+        let (c1p, h1p) = primed(lhs, g: g)
+        let (c2p, h2p) = primed(rhs, g: g)
+
+        // Step 2: ΔL′, ΔC′ and ΔH′ (eq. 8–11).
+        let deltaLp = l2 - l1
+        let deltaCp = c2p - c1p
+        let deltaHp = hueDifference(c1p: c1p, h1p: h1p, c2p: c2p, h2p: h2p)
+
+        // Step 3: ΔE00 (eq. 12–22).
+        let lBarP = (l1 + l2) / 2
+        let cBarP = (c1p + c2p) / 2
+        let hBarP = meanHue(c1p: c1p, h1p: h1p, c2p: c2p, h2p: h2p)
+
+        let sl = lightnessWeight(lBarP: lBarP)
+        let sc = chromaWeight(cBarP: cBarP)
+        let sh = hueWeight(cBarP: cBarP, hBarP: hBarP)
+        let rt = rotation(cBarP: cBarP, hBarP: hBarP)
+
+        let termL = deltaLp / sl
+        let termC = deltaCp / sc
+        let termH = deltaHp / sh
+
+        return (termL * termL + termC * termC + termH * termH + rt * termC * termH).squareRoot()
+    }
+
+    /// G (eq. 2–4): how far the a* axis of both colours is stretched, most for a pair near neutral.
+    private static func neutralAdjustment(_ lhs: Lab, _ rhs: Lab) -> Double {
+        let a1 = lhs.a, b1 = lhs.b
+        let a2 = rhs.a, b2 = rhs.b
 
         let c1 = (a1 * a1 + b1 * b1).squareRoot()
         let c2 = (a2 * a2 + b2 * b2).squareRoot()
         let cBar = (c1 + c2) / 2
         let cBar7 = pow(cBar, 7)
-        let g = 0.5 * (1 - (cBar7 / (cBar7 + pow(25, 7))).squareRoot())
+        return 0.5 * (1 - (cBar7 / (cBar7 + pow(25, 7))).squareRoot())
+    }
 
-        let a1p = (1 + g) * a1
-        let a2p = (1 + g) * a2
-        let c1p = (a1p * a1p + b1 * b1).squareRoot()
-        let c2p = (a2p * a2p + b2 * b2).squareRoot()
+    /// C′ and h′ of one colour (eq. 5–7).
+    private static func primed(_ lab: Lab, g: Double) -> (c: Double, h: Double) {
+        let ap = (1 + g) * lab.a
+        let cp = (ap * ap + lab.b * lab.b).squareRoot()
+        return (cp, hueDegrees(lab.b, ap))
+    }
 
-        func hueDegrees(_ b: Double, _ ap: Double) -> Double {
-            guard b != 0 || ap != 0 else {
-                return 0
-            }
-            var h = atan2(b, ap) * 180 / .pi
-            if h < 0 {
-                h += 360
-            }
-            return h
+    /// h′ in degrees, a negative angle turned positive, and 0 where both b* and a′ are 0 (eq. 7).
+    private static func hueDegrees(_ b: Double, _ ap: Double) -> Double {
+        guard b != 0 || ap != 0 else {
+            return 0
         }
+        var h = atan2(b, ap) * 180 / .pi
+        if h < 0 {
+            h += 360
+        }
+        return h
+    }
 
-        let h1p = hueDegrees(b1, a1p)
-        let h2p = hueDegrees(b2, a2p)
-
-        let deltaLp = l2 - l1
-        let deltaCp = c2p - c1p
-
+    /// ΔH′, from the hue angle difference Δh′ (eq. 10–11).
+    private static func hueDifference(c1p: Double, h1p: Double, c2p: Double, h2p: Double) -> Double {
         var deltahp: Double
         if c1p * c2p == 0 {
             deltahp = 0
@@ -87,12 +125,12 @@ public enum ColorDifference {
                 deltahp += 360
             }
         }
-        let deltaHp = 2 * (c1p * c2p).squareRoot() * sin(deltahp * .pi / 360)
+        return 2 * (c1p * c2p).squareRoot() * sin(deltahp * .pi / 360)
+    }
 
-        let lBarP = (l1 + l2) / 2
-        let cBarP = (c1p + c2p) / 2
-
-        let hBarP: Double = if c1p * c2p == 0 {
+    /// h̄′, the mean hue angle (eq. 14).
+    private static func meanHue(c1p: Double, h1p: Double, c2p: Double, h2p: Double) -> Double {
+        if c1p * c2p == 0 {
             h1p + h2p
         } else if abs(h1p - h2p) <= 180 {
             (h1p + h2p) / 2
@@ -101,33 +139,35 @@ public enum ColorDifference {
         } else {
             (h1p + h2p - 360) / 2
         }
+    }
 
+    /// The lightness weighting function S_L (eq. 18).
+    private static func lightnessWeight(lBarP: Double) -> Double {
+        1 + (0.015 * pow(lBarP - 50, 2)) / (20 + pow(lBarP - 50, 2)).squareRoot()
+    }
+
+    /// The chroma weighting function S_C (eq. 19).
+    private static func chromaWeight(cBarP: Double) -> Double {
+        1 + 0.045 * cBarP
+    }
+
+    /// The hue weighting function S_H, from T (eq. 15 and 20).
+    private static func hueWeight(cBarP: Double, hBarP: Double) -> Double {
         let t = 1
             - 0.17 * cos((hBarP - 30) * .pi / 180)
             + 0.24 * cos(2 * hBarP * .pi / 180)
             + 0.32 * cos((3 * hBarP + 6) * .pi / 180)
             - 0.20 * cos((4 * hBarP - 63) * .pi / 180)
+        return 1 + 0.015 * cBarP * t
+    }
 
+    /// The rotation term R_T, from Δθ and R_C (eq. 16, 17 and 21).
+    private static func rotation(cBarP: Double, hBarP: Double) -> Double {
         let deltaTheta = 30 * exp(-pow((hBarP - 275) / 25, 2))
         let cBarP7 = pow(cBarP, 7)
         let rc = 2 * (cBarP7 / (cBarP7 + pow(25, 7))).squareRoot()
-        let sl = 1 + (0.015 * pow(lBarP - 50, 2)) / (20 + pow(lBarP - 50, 2)).squareRoot()
-        let sc = 1 + 0.045 * cBarP
-        let sh = 1 + 0.015 * cBarP * t
-        let rt = -sin(2 * deltaTheta * .pi / 180) * rc
-
-        let termL = deltaLp / sl
-        let termC = deltaCp / sc
-        let termH = deltaHp / sh
-
-        return (termL * termL + termC * termC + termH * termH + rt * termC * termH).squareRoot()
+        return -sin(2 * deltaTheta * .pi / 180) * rc
     }
 
     // swiftlint:enable identifier_name
-
-    /// CIEDE2000 between two tristimulus values, each converted to L*a*b* under `white`.
-    /// All three must be on one luminance scale; the default white is D65 at Y = 1.
-    public static func deltaE00(_ lhs: XYZ, _ rhs: XYZ, white: XYZ = Chromaticity.d65.xyz()) -> Double {
-        deltaE00(Lab(xyz: lhs, white: white), Lab(xyz: rhs, white: white))
-    }
 }
