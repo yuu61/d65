@@ -4,7 +4,7 @@
 # `// swiftformat:disable` での抑制は原則として使わない。
 
 --swift-version 6.1
---exclude .build,local
+--exclude .build,local,.claude
 
 # 行と字下げ
 --indent 4

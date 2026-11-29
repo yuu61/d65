@@ -12,6 +12,7 @@ swiftlint_version: 0.65.1
 excluded:
   - .build
   - local
+  - .claude
 
 opt_in_rules:
   - all

@@ -10,6 +10,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Every tool is pinned to a version. The linters run with all their rules on, so a new release
+      # can bring new rules; raise a version here together with the fixes it asks for.
+      - name: SwiftFormat
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/nicklockwood/swiftformat:0.64.7 --lint .
+
+      - name: SwiftLint
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 lint --strict
+
+      - name: Ruff
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/astral-sh/ruff:0.17.6 check .
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/astral-sh/ruff:0.17.6 format --check .
+
+      - name: ShellCheck
+        run: docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0 scripts/*.sh
+
+      - name: shfmt
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt mvdan/shfmt:v3.14.1 -d scripts
+
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
   package:
     name: Package, CLI and tests
     runs-on: macos-15
