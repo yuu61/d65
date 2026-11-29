@@ -88,6 +88,8 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
     func sleep(seconds: Double) async throws { now.addTimeInterval(seconds) }
 }
 
+// Every test is async: corelibs XCTest on Windows (Swift 6.1) can't call a synchronous test
+// method of a @MainActor test case.
 @MainActor final class CorrectionAgentTests: XCTestCase {
     private let k27 = DisplayInfo(id: 2, identity: "uuid-1", name: "HAN K27", isBuiltin: false,
                                   width: 3840, height: 2160, refreshRate: 60)
@@ -127,7 +129,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         return (agent, clock)
     }
 
-    func testHoldsTheStoredCorrectionWhenItsDisplayIsOnline() throws {
+    func testHoldsTheStoredCorrectionWhenItsDisplayIsOnline() async throws {
         let (agent, _) = try startedAgent()
         XCTAssertEqual(agent.rows.map(\.hold), [.held])
         XCTAssertFalse(platform.table(k27.id).isOriginal)
@@ -136,7 +138,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertNil(agent.rows.first?.verdict, "guarded settings are unknown until the first poll")
     }
 
-    func testReconfigurationReassertsWithoutCompounding() throws {
+    func testReconfigurationReassertsWithoutCompounding() async throws {
         let (agent, _) = try startedAgent()
         let table = platform.table(k27.id)
         let corrected = table.table
@@ -147,7 +149,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertEqual(table.table.blue, corrected.blue, "a second reassert must not scale the corrected table again")
     }
 
-    func testADisplayThatLeavesIsForgottenWithoutRestoring() throws {
+    func testADisplayThatLeavesIsForgottenWithoutRestoring() async throws {
         let (agent, _) = try startedAgent()
         let table = platform.table(k27.id)
         let writes = table.writes
@@ -164,7 +166,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertFalse(table.isOriginal)
     }
 
-    func testTurningACorrectionOffSurvivesReconfiguration() throws {
+    func testTurningACorrectionOffSurvivesReconfiguration() async throws {
         let (agent, _) = try startedAgent()
         let table = platform.table(k27.id)
         agent.setEnabled(false, for: k27.identity)
@@ -254,7 +256,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertFalse(controls.writing)
     }
 
-    func testRemoveCorrectionRestoresAndForgets() throws {
+    func testRemoveCorrectionRestoresAndForgets() async throws {
         let (agent, _) = try startedAgent()
         agent.removeCorrection(for: k27.identity)
         XCTAssertTrue(platform.table(k27.id).isOriginal)
@@ -263,14 +265,14 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertEqual(agent.summary, .idle)
     }
 
-    func testReleaseAllRestoresEveryHeldDisplay() throws {
+    func testReleaseAllRestoresEveryHeldDisplay() async throws {
         let (agent, _) = try startedAgent()
         XCTAssertEqual(agent.releaseAll(), 0)
         XCTAssertTrue(platform.table(k27.id).isOriginal)
         XCTAssertEqual(agent.heldCount, 0)
     }
 
-    func testShowcaseNeverAsksForATable() throws {
+    func testShowcaseNeverAsksForATable() async throws {
         let (agent, _) = try startedAgent(holdsDisplays: false)
         XCTAssertEqual(platform.requestedTables, 0)
         XCTAssertEqual(agent.rows.map(\.hold), [.held], "the showcase still shows the stored correction")

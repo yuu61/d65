@@ -57,7 +57,7 @@ import XCTest
                        "brightness is recorded but never guarded")
     }
 
-    func testOlderStoresDecodeWithDefaults() throws {
+    func testOlderStoresDecodeWithDefaults() async throws {
         let stored = try JSONDecoder().decode(StoredCorrection.self, from: Data("""
             {"id":"05C682F6-10F3-459E-A4E0-6D319CC6680D","displayIdentity":"d","displayName":"K27","width":3840,
              "height":2160,"refreshRate":60,"gains":{"r":0.98,"g":1,"b":0.93},"gamma":2.1,"baselineDeltaE":4.18,
@@ -67,7 +67,7 @@ import XCTest
     }
 
     /// The agent looks a correction up by the live display's signature, so both sides must agree.
-    func testStoredCorrectionUsesTheDisplaysSignature() {
+    func testStoredCorrectionUsesTheDisplaysSignature() async {
         let record = ExperimentRecord(startedAt: Date(), softwareRevision: "t", configuration: .init(mode: .calibrate),
             display: DisplayContext(identity: "uuid-2", name: "K27", displayID: 2, width: 3840, height: 2160,
                                     refreshRate: 59.94),
