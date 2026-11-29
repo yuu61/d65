@@ -69,6 +69,14 @@ enum Showcase {
         default:
             content = AnyView(SessionView(model: session))
         }
+        show(content, title: title, chrome: chrome)
+        #endif
+    }
+
+    /// Opens `content` in a window and prints its number; with `--output`, saves the window as a PNG
+    /// and exits.
+    @MainActor
+    private static func show(_ content: AnyView, title: String, chrome: NSWindow.StyleMask) {
         let hosting = NSHostingView(rootView: content)
         let size = hosting.fittingSize
         let created = NSWindow(
@@ -100,7 +108,6 @@ enum Showcase {
                 exit(0) // skip the agent's shutdown path entirely
             }
         }
-        #endif
     }
 
     private static func argument(after flag: String) -> String? {
