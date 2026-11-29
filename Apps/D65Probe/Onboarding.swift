@@ -12,7 +12,7 @@ import SwiftUI
 struct LineInk {
     let scheme: ColorScheme
 
-    var hi: Color {
+    var high: Color {
         scheme == .dark ? Color(white: 0.95) : Color(white: 0.08)
     }
 
@@ -24,7 +24,7 @@ struct LineInk {
         scheme == .dark ? Color(white: 0.42) : Color(white: 0.6)
     }
 
-    var lo: Color {
+    var low: Color {
         scheme == .dark ? Color(white: 0.26) : Color(white: 0.8)
     }
 
@@ -58,12 +58,12 @@ enum LineClock {
     static let duration = 0.7
 
     /// A discrete change: 700 ms on (.32, .72, 0, 1).
-    static func ease(_ t: Double) -> Double {
-        let t = min(max(t, 0), 1)
-        // Solve the cubic Bézier for x = t, then return y.
-        var u = t
+    static func ease(_ fraction: Double) -> Double {
+        let clamped = min(max(fraction, 0), 1)
+        // Solve the cubic Bézier for x = clamped, then return y.
+        var u = clamped
         for _ in 0 ..< 8 {
-            let x = 3 * (1 - u) * (1 - u) * u * 0.32 + 3 * (1 - u) * u * u * 0 + u * u * u - t
+            let x = 3 * (1 - u) * (1 - u) * u * 0.32 + 3 * (1 - u) * u * u * 0 + u * u * u - clamped
             let dx = 3 * (1 - u) * (1 - u) * 0.32 + 6 * (1 - u) * u * (0 - 0.32) + 3 * u * u * (1 - 0)
             if abs(dx) < 1e-6 {
                 break
@@ -87,11 +87,11 @@ struct LineSpring {
         target = value
     }
 
-    mutating func step(_ dt: Double) {
-        let dt = min(dt, 1.0 / 30)
+    mutating func step(_ elapsed: Double) {
+        let timeStep = min(elapsed, 1.0 / 30)
         let a = 100 * (target - x) - 18 * v
-        v += a * dt
-        x += v * dt
+        v += a * timeStep
+        x += v * timeStep
     }
 }
 
@@ -101,10 +101,10 @@ struct LineSpring {
 struct Iso {
     var scale: CGFloat, origin: CGPoint
 
-    init(size: CGSize, scale: CGFloat = 1.6, centre: CGPoint = CGPoint(x: 200, y: 166)) {
-        let s = min(size.width / 400, size.height / 320)
-        self.scale = scale * s
-        origin = CGPoint(x: size.width / 2 + (centre.x - 200) * s, y: size.height / 2 + (centre.y - 160) * s)
+    init(size: CGSize, scale: CGFloat, centre: CGPoint) {
+        let fit = min(size.width / 400, size.height / 320)
+        self.scale = scale * fit
+        origin = CGPoint(x: size.width / 2 + (centre.x - 200) * fit, y: size.height / 2 + (centre.y - 160) * fit)
     }
 
     func p(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
@@ -115,18 +115,28 @@ struct Iso {
     }
 }
 
-/// A rounded rectangle's outline in local plane coordinates (a, b).
-func roundedRing(_ a0: Double, _ b0: Double, _ a1: Double, _ b1: Double, r: Double, steps: Int = 6) -> [(
-    Double,
-    Double
-)] {
-    let r = min(r, (a1 - a0) / 2, (b1 - b0) / 2)
-    let corners = [(a1 - r, b0 + r, -90.0), (a1 - r, b1 - r, 0.0), (a0 + r, b1 - r, 90.0), (a0 + r, b0 + r, 180.0)]
+/// A rounded rectangle's outline in local plane coordinates (a, b), from (minA, minB) to (maxA, maxB).
+/// Each corner is an arc of six segments.
+func roundedRing(
+    _ minA: Double,
+    _ minB: Double,
+    _ maxA: Double,
+    _ maxB: Double,
+    r radius: Double,
+) -> [(Double, Double)] {
+    let steps = 6
+    let r = min(radius, (maxA - minA) / 2, (maxB - minB) / 2)
+    let corners = [
+        (maxA - r, minB + r, -90.0),
+        (maxA - r, maxB - r, 0.0),
+        (minA + r, maxB - r, 90.0),
+        (minA + r, minB + r, 180.0),
+    ]
     var points: [(Double, Double)] = []
-    for (ca, cb, start) in corners {
-        for i in 0 ... steps {
-            let angle = (start + 90 * Double(i) / Double(steps)) * .pi / 180
-            points.append((ca + r * cos(angle), cb + r * sin(angle)))
+    for (centreA, centreB, start) in corners {
+        for step in 0 ... steps {
+            let angle = (start + 90 * Double(step) / Double(steps)) * .pi / 180
+            points.append((centreA + r * cos(angle), centreB + r * sin(angle)))
         }
     }
     return points
@@ -136,44 +146,44 @@ func roundedRing(_ a0: Double, _ b0: Double, _ a1: Double, _ b1: Double, r: Doub
 func hull(_ points: [CGPoint]) -> [CGPoint] {
     let sorted = points.sorted { $0.x == $1.x ? $0.y < $1.y : $0.x < $1.x }
     func cross(
-        _ o: CGPoint,
+        _ origin: CGPoint,
         _ a: CGPoint,
         _ b: CGPoint,
     ) -> CGFloat {
-        (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+        (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
     }
     var lower: [CGPoint] = [], upper: [CGPoint] = []
-    for p in sorted {
+    for point in sorted {
         while
             lower.count >= 2,
-            cross(lower[lower.count - 2], lower[lower.count - 1], p) <= 0
+            cross(lower[lower.count - 2], lower[lower.count - 1], point) <= 0
         {
             lower.removeLast()
         }
-        lower.append(p)
+        lower.append(point)
     }
-    for p in sorted
+    for point in sorted
         .reversed()
     {
         while
             upper.count >= 2,
-            cross(upper[upper.count - 2], upper[upper.count - 1], p) <= 0
+            cross(upper[upper.count - 2], upper[upper.count - 1], point) <= 0
         {
             upper.removeLast()
         }
-        upper.append(p)
+        upper.append(point)
     }
     return Array(lower.dropLast() + upper.dropLast())
 }
 
-func polygon(_ points: [CGPoint], closed: Bool = true) -> Path {
+func polygon(_ points: [CGPoint], closed: Bool) -> Path {
     var path = Path()
     guard let first = points.first else {
         return path
     }
     path.move(to: first)
-    for p in points.dropFirst() {
-        path.addLine(to: p)
+    for point in points.dropFirst() {
+        path.addLine(to: point)
     }
     if closed {
         path.closeSubpath()
@@ -188,19 +198,19 @@ struct Plate {
     /// `map(a, b, d)` places a plane point at depth d (0 = back face, 1 = front face).
     init(ring: [(Double, Double)], inset: [(Double, Double)], map: (Double, Double, Double) -> CGPoint) {
         let back = ring.map { map($0.0, $0.1, 0) }, front = ring.map { map($0.0, $0.1, 1) }
-        silhouette = polygon(hull(back + front))
-        face = polygon(front)
-        crease = polygon(inset.map { map($0.0, $0.1, 1) })
+        silhouette = polygon(hull(back + front), closed: true)
+        face = polygon(front, closed: true)
+        crease = polygon(inset.map { map($0.0, $0.1, 1) }, closed: true)
     }
 
-    func draw(_ context: GraphicsContext, _ ink: LineInk, bright: Bool = false) {
+    func draw(_ context: GraphicsContext, _ ink: LineInk, bright: Bool) {
         context.fill(silhouette, with: .color(ink.plate))
         context.stroke(
             silhouette,
-            with: .color(bright ? ink.hi : ink.edge),
+            with: .color(bright ? ink.high : ink.edge),
             style: StrokeStyle(lineWidth: 1.4, lineJoin: .round),
         )
-        context.stroke(crease, with: .color(ink.lo), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+        context.stroke(crease, with: .color(ink.low), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
     }
 }
 
@@ -219,13 +229,13 @@ private struct FigureCanvas: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !active || reduceMotion)) { timeline in
             Canvas { context, size in
                 // Under Reduce Motion every figure holds its composed rest pose.
-                let t = reduceMotion ? 1_000 : timeline.date.timeIntervalSince(start)
-                draw(&context, size, t, LineInk(scheme: scheme))
+                let time = reduceMotion ? 1_000 : timeline.date.timeIntervalSince(start)
+                draw(&context, size, time, LineInk(scheme: scheme))
             }
         }
         .aspectRatio(5.0 / 4.0, contentMode: .fit)
-        .onChange(of: active) {
-            _, now in if now {
+        .onChange(of: active) { _, now in
+            if now {
                 start = Date()
             }
         }
@@ -243,18 +253,24 @@ private func drawMark(
     held: Double,
     onPlane map: @escaping (Double, Double) -> CGPoint,
 ) {
-    func ellipse(_ r: Double, _ c: (Double, Double)) -> Path {
-        polygon((0 ..< 64).map { i in
-            let a = Double(i) / 64 * 2 * .pi
-            return map(c.0 + r * cos(a), c.1 + r * sin(a))
-        })
+    func ellipse(_ r: Double, _ middle: (Double, Double)) -> Path {
+        polygon(
+            (0 ..< 64).map { step in
+                let a = Double(step) / 64 * 2 * .pi
+                return map(middle.0 + r * cos(a), middle.1 + r * sin(a))
+            },
+            closed: true,
+        )
     }
     // The arc: cool at the lower left, warm at the upper right, through the centre.
-    let arcPoints = stride(from: -1.35, through: 1.35, by: 0.05).map { s -> (Double, Double) in
-        (centre.0 + s * radius * 0.95, centre.1 + s * radius * 0.42 - s * s * radius * 0.12)
+    let arcPoints = stride(from: -1.35, through: 1.35, by: 0.05).map { along -> (Double, Double) in
+        (centre.0 + along * radius * 0.95, centre.1 + along * radius * 0.42 - along * along * radius * 0.12)
     }
     let arc = polygon(arcPoints.map(map), closed: false)
-    let ends = (map(arcPoints.first!.0, arcPoints.first!.1), map(arcPoints.last!.0, arcPoints.last!.1))
+    guard let arcStart = arcPoints.first, let arcEnd = arcPoints.last else {
+        preconditionFailure("The arc is sampled over a range that is never empty.")
+    }
+    let ends = (map(arcStart.0, arcStart.1), map(arcEnd.0, arcEnd.1))
     var behind = context
     // Gaps around the ring and the dot put the arc behind the mark, as in the icon.
     behind.clip(to: Path(CGRect(x: -10_000, y: -10_000, width: 20_000, height: 20_000))
@@ -269,49 +285,49 @@ private func drawMark(
         ),
         style: StrokeStyle(lineWidth: 3, lineCap: .round),
     )
-    context.stroke(ellipse(radius, centre), with: .color(held >= 0.98 ? ink.hi : ink.edge), lineWidth: 3)
-    // The dot travels along the arc from the cool side to the centre (s = 0).
-    let s = -0.85 * (1 - held)
-    let dot = (centre.0 + s * radius * 0.95, centre.1 + s * radius * 0.42 - s * s * radius * 0.12)
-    context.fill(ellipse(radius * 0.3, dot), with: .color(held >= 0.98 ? ink.hi : ink.edge))
+    context.stroke(ellipse(radius, centre), with: .color(held >= 0.98 ? ink.high : ink.edge), lineWidth: 3)
+    // The dot travels along the arc from the cool side to the centre (offset = 0).
+    let offset = -0.85 * (1 - held)
+    let dot = (centre.0 + offset * radius * 0.95, centre.1 + offset * radius * 0.42 - offset * offset * radius * 0.12)
+    context.fill(ellipse(radius * 0.3, dot), with: .color(held >= 0.98 ? ink.high : ink.edge))
 }
 
 /// The icon's mark, face-on and in the icon's proportions (ring 292, width 60, dot 104, gap 22 on a
 /// 1024 tile; the arc a quadratic through the centre). `held` moves the dot along the arc from the
 /// cool side onto the centre; when it lands the ring takes the bright stroke.
-func drawFrontMark(_ context: GraphicsContext, ink: LineInk, size: CGSize, held: Double, fill: Double = 0.36) {
-    let k = min(size.width, size.height) * fill / 292
-    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+func drawFrontMark(_ context: GraphicsContext, ink: LineInk, size: CGSize, held: Double, fill: Double) {
+    let unit = min(size.width, size.height) * fill / 292
+    let middle = CGPoint(x: size.width / 2, y: size.height / 2)
     func p(_ x: Double, _ y: Double) -> CGPoint {
-        CGPoint(x: c.x + CGFloat(x) * k, y: c.y + CGFloat(y) * k)
+        CGPoint(x: middle.x + CGFloat(x) * unit, y: middle.y + CGFloat(y) * unit)
     }
     // The icon's arc, in y-down coordinates relative to the centre.
     let start = (-442.0, 262.0), end = (448.0, 8.0), control = (-3.0, -127.0)
-    func arcPoint(_ t: Double) -> CGPoint {
-        let u = 1 - t
+    func arcPoint(_ along: Double) -> CGPoint {
+        let u = 1 - along
         return p(
-            u * u * start.0 + 2 * u * t * control.0 + t * t * end.0,
-            u * u * start.1 + 2 * u * t * control.1 + t * t * end.1,
+            u * u * start.0 + 2 * u * along * control.0 + along * along * end.0,
+            u * u * start.1 + 2 * u * along * control.1 + along * along * end.1,
         )
     }
     var arc = Path()
     arc.move(to: arcPoint(0))
-    for i in 1 ... 64 {
-        arc.addLine(to: arcPoint(Double(i) / 64))
+    for step in 1 ... 64 {
+        arc.addLine(to: arcPoint(Double(step) / 64))
     }
     func circle(_ r: Double, at centre: CGPoint) -> Path {
         Path(ellipseIn: CGRect(
-            x: centre.x - CGFloat(r) * k,
-            y: centre.y - CGFloat(r) * k,
-            width: CGFloat(2 * r) * k,
-            height: CGFloat(2 * r) * k,
+            x: centre.x - CGFloat(r) * unit,
+            y: centre.y - CGFloat(r) * unit,
+            width: CGFloat(2 * r) * unit,
+            height: CGFloat(2 * r) * unit,
         ))
     }
     let ringR = 292.0, ringW = 60.0, dotR = 104.0, gap = 22.0
     let dotAt = arcPoint(0.5 - 0.32 * (1 - held))
     var behind = context
-    let mask = circle(ringR + ringW / 2 + gap, at: c)
-        .subtracting(circle(ringR - ringW / 2 - gap, at: c))
+    let mask = circle(ringR + ringW / 2 + gap, at: middle)
+        .subtracting(circle(ringR - ringW / 2 - gap, at: middle))
         .union(circle(dotR + gap, at: dotAt))
     behind.clip(to: Path(CGRect(origin: .zero, size: size)).subtracting(mask))
     behind.stroke(
@@ -325,11 +341,11 @@ func drawFrontMark(_ context: GraphicsContext, ink: LineInk, size: CGSize, held:
             startPoint: arcPoint(0),
             endPoint: arcPoint(1),
         ),
-        style: StrokeStyle(lineWidth: CGFloat(26 * k), lineCap: .round),
+        style: StrokeStyle(lineWidth: CGFloat(26 * unit), lineCap: .round),
     )
     let lit = held >= 0.98
-    context.stroke(circle(ringR, at: c), with: .color(lit ? ink.hi : ink.edge), lineWidth: CGFloat(ringW * k))
-    context.fill(circle(dotR, at: dotAt), with: .color(lit ? ink.hi : ink.edge))
+    context.stroke(circle(ringR, at: middle), with: .color(lit ? ink.high : ink.edge), lineWidth: CGFloat(ringW * unit))
+    context.fill(circle(dotR, at: dotAt), with: .color(lit ? ink.high : ink.edge))
 }
 
 /// Page 1: a display, the mark on its screen; the dot settles onto D65.
@@ -337,25 +353,24 @@ struct DisplayFigure: View {
     let active: Bool
 
     var body: some View {
-        FigureCanvas(active: active) { context, size, t, ink in
+        FigureCanvas(active: active) { context, size, time, ink in
             let iso = Iso(size: size, scale: 1.3, centre: CGPoint(x: 200, y: 262))
             // Back to front: foot, neck, screen, mark.
-            Plate(ring: roundedRing(-42, -26, 42, 26, r: 10), inset: roundedRing(-38, -22, 38, 22, r: 8)) { a, b, d in
-                iso.p(a, b, d * 4)
-            }.draw(context, ink)
-            Plate(ring: roundedRing(-9, 0, 9, 46, r: 4), inset: []) { a, b, d in iso.p(a, -2 + d * 4, b) }.draw(
-                context,
-                ink,
-            )
-            let screen = { (a: Double, b: Double, d: Double) in iso.p(a, -6 + d * 8, b) }
+            Plate(
+                ring: roundedRing(-42, -26, 42, 26, r: 10),
+                inset: roundedRing(-38, -22, 38, 22, r: 8),
+            ) { a, b, depth in
+                iso.p(a, b, depth * 4)
+            }
+            .draw(context, ink, bright: false)
+            Plate(ring: roundedRing(-9, 0, 9, 46, r: 4), inset: []) { a, b, depth in iso.p(a, -2 + depth * 4, b) }
+                .draw(context, ink, bright: false)
+            let screen = { (a: Double, b: Double, depth: Double) in iso.p(a, -6 + depth * 8, b) }
             Plate(ring: roundedRing(-96, 34, 96, 150, r: 8), inset: roundedRing(-90, 40, 90, 144, r: 5), map: screen)
-                .draw(
-                    context,
-                    ink,
-                )
-            let cycle = t.truncatingRemainder(dividingBy: 4.2)
+                .draw(context, ink, bright: false)
+            let cycle = time.truncatingRemainder(dividingBy: 4.2)
             let held = cycle < 1.2 ? 0 : LineClock.ease((cycle - 1.2) / LineClock.duration)
-            drawMark(context, ink: ink, centre: (0, 92), radius: 34, held: t > 999 ? 1 : held) { a, b in
+            drawMark(context, ink: ink, centre: (0, 92), radius: 34, held: time > 999 ? 1 : held) { a, b in
                 screen(a, b, 1)
             }
         }
@@ -367,36 +382,53 @@ struct PlaceFigure: View {
     let active: Bool
 
     var body: some View {
-        FigureCanvas(active: active) { context, size, t, ink in
+        FigureCanvas(active: active) { context, size, time, ink in
             let iso = Iso(size: size, scale: 1.3, centre: CGPoint(x: 200, y: 262))
-            let screen = { (a: Double, b: Double, d: Double) in iso.p(a, -6 + d * 8, b) }
+            let screen = { (a: Double, b: Double, depth: Double) in iso.p(a, -6 + depth * 8, b) }
             Plate(ring: roundedRing(-96, 34, 96, 150, r: 8), inset: roundedRing(-90, 40, 90, 144, r: 5), map: screen)
-                .draw(
-                    context,
-                    ink,
-                )
+                .draw(context, ink, bright: false)
             // The outline: a dashed guide painted on the screen, behind the phone.
-            let outline = polygon(roundedRing(-17, 56, 17, 128, r: 7).map { screen($0.0, $0.1, 1) })
+            let outline = polygon(roundedRing(-17, 56, 17, 128, r: 7).map { screen($0.0, $0.1, 1) }, closed: true)
             context.stroke(outline, with: .color(ink.mid), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
             // The phone approaches, then rests on the glass (a discrete change: the 700 ms ease).
-            let cycle = t.truncatingRemainder(dividingBy: 4.0)
-            let approach = t > 999 ? 1 : LineClock.ease((cycle - 0.6) / LineClock.duration)
+            let cycle = time.truncatingRemainder(dividingBy: 4.0)
+            let approach = time > 999 ? 1 : LineClock.ease((cycle - 0.6) / LineClock.duration)
             let gap = 70 * (1 - approach) + 2
-            let phone = { (a: Double, b: Double, d: Double) in iso.p(a, 2 + gap + d * 6, b) }
+            let phone = { (a: Double, b: Double, depth: Double) in iso.p(a, 2 + gap + depth * 6, b) }
             let ring = roundedRing(-15, 58, 15, 126, r: 7)
-            Plate(ring: ring, inset: roundedRing(-12, 61, 12, 123, r: 5), map: phone).draw(context, ink)
+            Plate(ring: ring, inset: roundedRing(-12, 61, 12, 123, r: 5), map: phone).draw(context, ink, bright: false)
             // The sensor sits at the top edge, facing the screen: the one bright mark.
             let sensor = polygon([phone(-5, 120, 0), phone(5, 120, 0)], closed: false)
-            context.stroke(sensor, with: .color(ink.hi), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            context.stroke(sensor, with: .color(ink.high), style: StrokeStyle(lineWidth: 3, lineCap: .round))
         }
     }
 }
 
 /// Page 3: twelve patches; the one being measured lifts and is lit, its neighbours follow by distance.
 struct PatchesFigure: View {
-    private static let colours: [(Double, Double, Double)] = [
-        (0, 0, 0), (1, 1, 1), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0),
-        (0, 1, 1), (1, 0, 1), (0.2, 0.2, 0.2), (0.4, 0.4, 0.4), (0.6, 0.6, 0.6), (0.8, 0.8, 0.8),
+    /// A patch's colour in sRGB.
+    private struct Swatch {
+        let r: Double, g: Double, b: Double
+    }
+
+    /// A tile's centre on the ground plane; `sum` orders the tiles from far to near.
+    private struct TilePosition {
+        let x: Double, y: Double, sum: Double
+    }
+
+    private static let colours = [
+        Swatch(r: 0, g: 0, b: 0),
+        Swatch(r: 1, g: 1, b: 1),
+        Swatch(r: 1, g: 0, b: 0),
+        Swatch(r: 0, g: 1, b: 0),
+        Swatch(r: 0, g: 0, b: 1),
+        Swatch(r: 1, g: 1, b: 0),
+        Swatch(r: 0, g: 1, b: 1),
+        Swatch(r: 1, g: 0, b: 1),
+        Swatch(r: 0.2, g: 0.2, b: 0.2),
+        Swatch(r: 0.4, g: 0.4, b: 0.4),
+        Swatch(r: 0.6, g: 0.6, b: 0.6),
+        Swatch(r: 0.8, g: 0.8, b: 0.8),
     ]
 
     @State private var touched: Int?
@@ -405,8 +437,8 @@ struct PatchesFigure: View {
 
     var body: some View {
         GeometryReader { geometry in
-            FigureCanvas(active: active) { context, size, t, ink in
-                Self.draw(context, size: size, t: t, ink: ink, touched: touched)
+            FigureCanvas(active: active) { context, size, time, ink in
+                Self.draw(context, size: size, time: time, ink: ink, touched: touched)
             }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in touched = Self.tile(at: value.location, in: geometry.size) }
@@ -415,54 +447,55 @@ struct PatchesFigure: View {
         .aspectRatio(5.0 / 4.0, contentMode: .fit)
     }
 
-    private static func draw(_ context: GraphicsContext, size: CGSize, t: Double, ink: LineInk, touched: Int?) {
+    private static func draw(_ context: GraphicsContext, size: CGSize, time: Double, ink: LineInk, touched: Int?) {
         let iso = Iso(size: size, scale: 1.6, centre: CGPoint(x: 200, y: 180))
-        let current: Int = touched ?? (t > 999 ? 4 : Int(t / 0.9) % 12)
-        let since: Double = touched == nil ? t.truncatingRemainder(dividingBy: 0.9) : 1
+        let current: Int = touched ?? (time > 999 ? 4 : Int(time / 0.9) % 12)
+        let since: Double = touched == nil ? time.truncatingRemainder(dividingBy: 0.9) : 1
         // Four by three tiles on the ground, painted far to near.
         let order: [Int] = (0 ..< 12).sorted { tilePosition($0).sum < tilePosition($1).sum }
-        for i in order {
-            let (x, y, _) = tilePosition(i)
-            let distance = Double(abs(i - current))
+        for index in order {
+            let position = tilePosition(index)
+            let x = position.x, y = position.y
+            let distance = Double(abs(index - current))
             // Stagger by distance (45 ms a step); rest is a gentle dune, never flat.
             let progress: Double = LineClock.ease((since - distance * 0.045) / LineClock.duration)
             let lift: Double = (1 - min(distance / 3, 1)) * 12 * progress
-            let z: Double = 3 + 1.5 * sin(Double(i) * 1.7) + lift
+            let z: Double = 3 + 1.5 * sin(Double(index) * 1.7) + lift
             let plate = Plate(
                 ring: roundedRing(x - 15, y - 15, x + 15, y + 15, r: 5),
                 inset: roundedRing(x - 12, y - 12, x + 12, y + 12, r: 4),
-            ) { a, b, d in
-                iso.p(
-                    a,
-                    b,
-                    z - 3 + d * 3,
-                )
+            ) { a, b, depth in
+                iso.p(a, b, z - 3 + depth * 3)
             }
-            plate.draw(context, ink, bright: i == current)
-            guard i == current else {
+            plate.draw(context, ink, bright: index == current)
+            guard index == current else {
                 continue
             }
-            let c = colours[i]
-            context.fill(plate.face, with: .color(Color(.sRGB, red: c.0, green: c.1, blue: c.2)))
-            context.stroke(plate.face, with: .color(ink.hi), lineWidth: 1.4)
+            let swatch = colours[index]
+            context.fill(plate.face, with: .color(Color(.sRGB, red: swatch.r, green: swatch.g, blue: swatch.b)))
+            context.stroke(plate.face, with: .color(ink.high), lineWidth: 1.4)
         }
     }
 
-    private static func tilePosition(_ i: Int) -> (Double, Double, sum: Double) {
-        let x = Double(i % 4) * 46 - 69, y = Double(i / 4) * 46 - 46
-        return (x, y, x + y)
+    private static func tilePosition(_ index: Int) -> TilePosition {
+        let x = Double(index % 4) * 46 - 69, y = Double(index / 4) * 46 - 46
+        return TilePosition(x: x, y: y, sum: x + y)
     }
 
     /// Hit test against the tiles' rest pose, never the lifted one (no flicker loop).
     private static func tile(at point: CGPoint, in size: CGSize) -> Int {
         let iso = Iso(size: size, scale: 1.6, centre: CGPoint(x: 200, y: 180))
-        return (0 ..< 12).min { a, b in
-            func distance(_ i: Int) -> CGFloat {
-                let p = iso.p(Double(i % 4) * 46 - 69, Double(i / 4) * 46 - 46, 3)
-                return hypot(p.x - point.x, p.y - point.y)
+        let nearest = (0 ..< 12).min { a, b in
+            func distance(_ index: Int) -> CGFloat {
+                let centre = iso.p(Double(index % 4) * 46 - 69, Double(index / 4) * 46 - 46, 3)
+                return hypot(centre.x - point.x, centre.y - point.y)
             }
             return distance(a) < distance(b)
-        }!
+        }
+        guard let nearest else {
+            preconditionFailure("The range of tiles is never empty.")
+        }
+        return nearest
     }
 }
 
@@ -476,11 +509,11 @@ struct CorrectionFigure: View {
 
     var body: some View {
         GeometryReader { geometry in
-            FigureCanvas(active: active) { context, size, t, ink in
-                let autoplay = t > 999 ? 1 : LineClock
-                    .ease((t.truncatingRemainder(dividingBy: 3.6) - 1.0) / LineClock.duration)
+            FigureCanvas(active: active) { context, size, time, ink in
+                let autoplay = time > 999 ? 1 : LineClock
+                    .ease((time.truncatingRemainder(dividingBy: 3.6) - 1.0) / LineClock.duration)
                 let held = dragging || spring.x != 0 ? 1 - min(max(spring.x, 0), 1) : autoplay
-                drawFrontMark(context, ink: ink, size: size, held: held)
+                drawFrontMark(context, ink: ink, size: size, held: held, fill: 0.36)
             }
             .onChange(of: dragging) { _, _ in lastFrame = Date() }
             .gesture(DragGesture(minimumDistance: 0)
@@ -527,7 +560,7 @@ struct ReadyFigure: View {
 
     var body: some View {
         FigureCanvas(active: active) { context, size, _, ink in
-            drawFrontMark(context, ink: ink, size: size, held: 1)
+            drawFrontMark(context, ink: ink, size: size, held: 1, fill: 0.36)
         }
     }
 }
@@ -567,23 +600,28 @@ struct OnboardingView: View {
     private let pages = [
         Page(
             title: "Bring your display’s white to D65",
-            text: "D65 measures the white of a monitor on your Mac and corrects it, a little at a time, until it matches daylight white.",
+            text: "D65 measures the white of a monitor on your Mac and corrects it, a little at a time, " +
+                "until it matches daylight white.",
         ),
         Page(
             title: "Your iPhone is the sensor",
-            text: "Its light sensor sits at the top edge, on the screen side. You’ll press that side flat onto an outline on the monitor.",
+            text: "Its light sensor sits at the top edge, on the screen side. " +
+                "You’ll press that side flat onto an outline on the monitor.",
         ),
         Page(
             title: "Twelve patches, about 40 seconds",
-            text: "The Mac shows each colour while the phone reads it. Keep the phone still; its own screen goes dark so it doesn’t add light.",
+            text: "The Mac shows each colour while the phone reads it. " +
+                "Keep the phone still; its own screen goes dark so it doesn’t add light.",
         ),
         Page(
             title: "Corrected toward D65, on your Mac",
-            text: "The Mac moves the white along the colour-temperature curve and checks the result. You keep it or discard it there.",
+            text: "The Mac moves the white along the colour-temperature curve and checks the result. " +
+                "You keep it or discard it there.",
         ),
         Page(
             title: "Ready when your Mac is",
-            text: "Open D65 on your Mac and choose Calibrate Display. Allow Local Network when asked, so the two can find each other.",
+            text: "Open D65 on your Mac and choose Calibrate Display. " +
+                "Allow Local Network when asked, so the two can find each other.",
         ),
     ]
 
@@ -654,7 +692,7 @@ struct OnboardingView: View {
         }
     }
 
-    init(startPage: Int = 0, autoAdvance: Double? = nil, onFinish: @escaping () -> Void) {
+    init(startPage: Int, autoAdvance: Double?, onFinish: @escaping () -> Void) {
         self.onFinish = onFinish
         self.autoAdvance = autoAdvance
         _page = State(initialValue: startPage)
