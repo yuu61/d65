@@ -13,24 +13,33 @@ public enum WhiteErrorMetric: String, Codable, Sendable, CaseIterable {
     /// Short label for figures, e.g. "ΔE00".
     public var label: String {
         switch self {
-        case .ciede2000: "ΔE00"
-        case .cam16ucs: "ΔE CAM16-UCS"
+        case .ciede2000:
+            "ΔE00"
+
+        case .cam16ucs:
+            "ΔE CAM16-UCS"
         }
     }
 
     /// The exact definition, as stored in experiment records.
     public var definition: String {
         switch self {
-        case .ciede2000: "CIEDE2000, white normalized to Y=1"
-        case .cam16ucs: "CAM16-UCS ΔE', white at Y=100, adapted to D65 (D=1), L_A 64 cd/m², Y_b 20, average surround"
+        case .ciede2000:
+            "CIEDE2000, white normalized to Y=1"
+
+        case .cam16ucs:
+            "CAM16-UCS ΔE', white at Y=100, adapted to D65 (D=1), L_A 64 cd/m², Y_b 20, average surround"
         }
     }
 
     public func whiteError(_ white: XYZ, target: Chromaticity = .d65) -> Double {
-        guard white.y > 0 else { return .infinity }
+        guard white.y > 0 else {
+            return .infinity
+        }
         switch self {
         case .ciede2000:
             return ColorDifference.deltaE00(white.scaled(by: 1 / white.y), target.xyz(), white: target.xyz())
+
         case .cam16ucs:
             var conditions = CAM16.ViewingConditions.displayD65
             conditions.white = target.xyz(luminance: 100)
@@ -51,9 +60,14 @@ public enum Observer: String, Codable, Sendable, CaseIterable {
     /// Loading invalid/missing CIE resources returns nil, never another observer's white.
     public var d65: Chromaticity? {
         switch self {
-        case .cie1931TwoDegree: .d65
-        case .cie2015TwoDegree: CIESpectralData.twoDegreeD65?.chromaticity
-        case .cie2015TenDegree: CIESpectralData.tenDegreeD65?.chromaticity
+        case .cie1931TwoDegree:
+            .d65
+
+        case .cie2015TwoDegree:
+            CIESpectralData.twoDegreeD65?.chromaticity
+
+        case .cie2015TenDegree:
+            CIESpectralData.tenDegreeD65?.chromaticity
         }
     }
 }

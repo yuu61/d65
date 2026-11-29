@@ -14,15 +14,116 @@ import WinSDK
 /// icon and its menu, and the window messages that drive the agent. The agent holds each display's
 /// kept correction, puts back what an earlier run left on a display (Windows keeps a ramp after the
 /// process ends), and is restored on quit, sign-out and shutdown.
-@MainActor final class TrayApp {
+@MainActor
+final class TrayApp {
+    // MARK: Window messages
+
+    private enum Timer {
+        static let poll: UINT_PTR = 1
+        /// A short delay after a display change: drivers may still reset the ramp after announcing it.
+        static let settle: UINT_PTR = 2
+    }
+
+    // MARK: Menu
+
+    /// Menu command identifiers: fixed ones below 100, then ten per display row.
+    private enum Command {
+        case toggle(Int), remove(Int), calibrate, resetColours, openFolder, startAtSignIn, quit, unknown
+
+        static let perRow: UINT = 10
+
+        var rawValue: UINT {
+            switch self {
+            case .resetColours:
+                1
+
+            case .openFolder:
+                2
+
+            case .startAtSignIn:
+                3
+
+            case .quit:
+                4
+
+            case .calibrate:
+                5
+
+            case let .toggle(row):
+                100 + UINT(row) * Self.perRow
+
+            case let .remove(row):
+                101 + UINT(row) * Self.perRow
+
+            case .unknown:
+                0
+            }
+        }
+
+        init(rawValue: UINT) {
+            switch rawValue {
+            case 1:
+                self = .resetColours
+
+            case 2:
+                self = .openFolder
+
+            case 3:
+                self = .startAtSignIn
+
+            case 4:
+                self = .quit
+
+            case 5:
+                self = .calibrate
+
+            case 100...:
+                let row = Int((rawValue - 100) / Self.perRow)
+                switch (rawValue - 100) % Self.perRow {
+                case 0:
+                    self = .toggle(row)
+
+                case 1:
+                    self = .remove(row)
+
+                default:
+                    self = .unknown
+                }
+
+            default:
+                self = .unknown
+            }
+        }
+    }
+
     static let shared = TrayApp()
+
+    /// GUID_CONSOLE_DISPLAY_STATE {6FE69556-704A-47A0-8F24-C28D936FDA47}.
+    private static let consoleDisplayState = GUID(
+        Data1: 0x6FE6_9556,
+        Data2: 0x704A,
+        Data3: 0x47A0,
+        Data4: (0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47),
+    )
+
+    // MARK: Helpers
+
+    nonisolated static var executablePath: String {
+        var buffer = [UInt16](repeating: 0, count: 32_768)
+        let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
+        return String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
+    }
 
     private let log = FileLog(url: AppPaths.log)
     private let journal = TableJournal(url: AppPaths.journal)
     private lazy var platform = WindowsAgentPlatform(journal: journal)
     /// In the showcase it never writes a ramp, as on the Mac.
-    private lazy var agent = CorrectionAgent(platform: platform, store: CorrectionStore(url: AppPaths.corrections), log: log,
-                                             holdsDisplays: Showcase.step == nil)
+    private lazy var agent = CorrectionAgent(
+        platform: platform,
+        store: CorrectionStore(url: AppPaths.corrections),
+        log: log,
+        holdsDisplays: Showcase.step == nil,
+    )
     private let window = MessageWindow()
     private lazy var flow: SessionFlow = makeFlow()
     private var sessionWindow: SessionWindow?
@@ -37,11 +138,32 @@ import WinSDK
     private var displayState: UInt8?
     private var stopped = false
 
+    /// The rows as the menu showed them, so a command acts on the display the user saw.
+    private var menuRows: [DisplayStatus] = []
+
     /// An idle tray app needn't wake 100 times a second; window messages still wake it at once.
     /// A session's network and engine work runs on the main actor too, so it gets 10 ms.
-    var loopWaitMilliseconds: DWORD { sessionWindow == nil ? 100 : 10 }
+    var loopWaitMilliseconds: DWORD {
+        sessionWindow == nil ? 100 : 10
+    }
 
-    // MARK: Lifecycle
+    private var tooltip: String {
+        let held = agent.rows.filter { $0.hold == .held }.count
+        switch agent.summary {
+        case .error:
+            return "D65 · " +
+                (agent.rows.first { $0.error != nil }.map { "\($0.display.name): \($0.statusLine)" } ?? "error")
+
+        case .stale:
+            return "D65 · " + (agent.rows.first { $0.stale != nil }.map { "\($0.display.name) is stale" } ?? "stale")
+
+        case .holding:
+            return "D65 · \(held) display\(held == 1 ? "" : "s") corrected"
+
+        case .idle:
+            return agent.rows.contains { $0.correction != nil } ? "D65 · corrections off" : "D65 · no display calibrated"
+        }
+    }
 
     /// One agent per user session: a second one would capture the first one's ramps as originals.
     static func claimSingleInstance() -> Bool {
@@ -49,8 +171,35 @@ import WinSDK
         return mutex != nil && GetLastError() != DWORD(ERROR_ALREADY_EXISTS)
     }
 
+    private static func shortState(_ row: DisplayStatus) -> String {
+        if row.error != nil {
+            return "Error"
+        }
+        guard row.correction != nil else {
+            return "Not calibrated"
+        }
+        if row.stale != nil {
+            return "Stale"
+        }
+        switch row.hold {
+        case .held:
+            return "Corrected"
+
+        case .previewing:
+            return "Previewing"
+
+        case .paused:
+            return "Off"
+
+        case .none:
+            return "Not held"
+        }
+    }
+
     func start() {
-        if let step = Showcase.step { return startShowcase(step) }
+        if let step = Showcase.step {
+            return startShowcase(step)
+        }
         guard let handle = window.handle else {
             log.log(.fault, .lifecycle, "couldn’t create the message window; quitting")
             exit(1)
@@ -62,23 +211,40 @@ import WinSDK
         agent.start()
         refreshTray()
         observeAgent()
-        SetTimer(handle, Timer.poll, UINT(CorrectionAgent.pollInterval * 1000), nil)
+        SetTimer(handle, Timer.poll, UINT(CorrectionAgent.pollInterval * 1_000), nil)
         // Monitors going dark and coming back, which the system's own sleep and wake don't cover.
         var displayState = Self.consoleDisplayState
-        powerNotification = RegisterPowerSettingNotification(handle, &displayState, DWORD(0) /* DEVICE_NOTIFY_WINDOW_HANDLE */)
+        powerNotification = RegisterPowerSettingNotification(
+            handle,
+            &displayState,
+            DWORD(0), /* DEVICE_NOTIFY_WINDOW_HANDLE */
+        )
     }
 
     /// Restore every display and remove the icon. Idempotent: quit and end-of-session both call it.
     private func stop(_ reason: String) {
-        guard !stopped else { return }
+        guard !stopped else {
+            return
+        }
         stopped = true
         let failures = agent.releaseAll()
         tray?.remove()
-        if let powerNotification { UnregisterPowerSettingNotification(powerNotification) }
+        if let powerNotification {
+            UnregisterPowerSettingNotification(powerNotification)
+        }
         log.lifecycle("stopping (\(reason)); \(failures) display(s) could not be restored")
         if failures > 0, reason == "quit" {
             "D65 couldn’t restore \(failures) display(s). Use Reset Display Colours, or restart, to return them to the system’s ramp."
-                .withWide { text in "D65".withWide { title in _ = MessageBoxW(nil, text, title, UINT(MB_ICONWARNING | MB_OK)) } }
+                .withWide { text in
+                    "D65".withWide { title in
+                        _ = MessageBoxW(
+                            nil,
+                            text,
+                            title,
+                            UINT(MB_ICONWARNING | MB_OK),
+                        )
+                    }
+                }
         }
     }
 
@@ -91,21 +257,34 @@ import WinSDK
     // MARK: Session
 
     private func makeFlow() -> SessionFlow {
-        let journal = self.journal
-        let flow = SessionFlow(keeper: agent, platform: platform, spectraStore: PrimarySpectraStore(url: AppPaths.spectra),
-                               softwareRevision: SoftwareRevision.current, log: log) {
+        let journal = journal
+        let flow = SessionFlow(
+            keeper: agent,
+            platform: platform,
+            spectraStore: PrimarySpectraStore(url: AppPaths.spectra),
+            softwareRevision: SoftwareRevision.current,
+            log: log,
+        ) {
             // Its ramps go through the agent's journal, so a crash mid-session is recovered too.
-            CalibrationService.windows(recordDirectory: AppPaths.experiments, softwareRevision: SoftwareRevision.current,
-                                       journal: journal)
+            CalibrationService.windows(
+                recordDirectory: AppPaths.experiments,
+                softwareRevision: SoftwareRevision.current,
+                journal: journal,
+            )
         }
         // Remembered between sessions, as on the Mac.
         flow.metric = WhiteErrorMetric(rawValue: UserDefaults.standard.string(forKey: "metric") ?? "") ?? .ciede2000
         flow.viewer = Observer(rawValue: UserDefaults.standard.string(forKey: "viewer") ?? "") ?? .cie1931TwoDegree
         flow.onCue = { [unowned self] cue in
             switch cue {
-            case .bringToFront: sessionWindow?.bringToFront()
-            case .announce(let text): log.log(.debug, .session, "announce: \(text)")
-            case .placementStarted(let displayID): sessionWindow?.moveAway(from: displayID)
+            case .bringToFront:
+                sessionWindow?.bringToFront()
+
+            case let .announce(text):
+                log.log(.debug, .session, "announce: \(text)")
+
+            case let .placementStarted(displayID):
+                sessionWindow?.moveAway(from: displayID)
             }
         }
         return flow
@@ -124,8 +303,13 @@ import WinSDK
     // MARK: Flyout
 
     private func toggleFlyout() {
-        if let flyout { flyout.close(); return }
-        guard Date().timeIntervalSince(flyoutClosedAt) > 0.3 else { return }
+        if let flyout {
+            flyout.close()
+            return
+        }
+        guard Date().timeIntervalSince(flyoutClosedAt) > 0.3 else {
+            return
+        }
         let opened = FlyoutWindow(agent: agent)
         opened.onCalibrate = { [unowned self] in openSession() }
         opened.onClosed = { [unowned self] in
@@ -139,21 +323,16 @@ import WinSDK
     }
 
     private func openSession() {
-        if let sessionWindow { sessionWindow.bringToFront(); return }
+        if let sessionWindow {
+            sessionWindow.bringToFront()
+            return
+        }
         flow.reloadDisplays()
         let session = SessionWindow(flow: flow)
         session.onClosed = { [unowned self] in sessionWindow = nil }
         session.onResetColours = { [unowned self] in agent.resetDisplayColours() }
         sessionWindow = session
         session.show()
-    }
-
-    // MARK: Window messages
-
-    private enum Timer {
-        static let poll: UINT_PTR = 1
-        /// A short delay after a display change: drivers may still reset the ramp after announcing it.
-        static let settle: UINT_PTR = 2
     }
 
     private func receive(_ message: UINT, _ wParam: WPARAM, _ lParam: LPARAM) -> LRESULT? {
@@ -163,44 +342,64 @@ import WinSDK
             switch UINT(lParam & 0xFFFF) {
             case UINT(WM_CONTEXTMENU):
                 showMenu()
+
             case UINT(WM_USER) /* NIN_SELECT */, UINT(WM_USER + 1) /* NIN_KEYSELECT */:
                 toggleFlyout()
-            default: break
+
+            default:
+                break
             }
             return 0
+
         case UINT(WM_COMMAND):
             perform(Command(rawValue: UINT(wParam & 0xFFFF)))
             return 0
+
         case UINT(WM_TIMER):
             switch UINT_PTR(wParam) {
-            case Timer.poll: agent.pollMonitorSettings()
+            case Timer.poll:
+                agent.pollMonitorSettings()
+
             case Timer.settle:
                 KillTimer(window.handle, Timer.settle)
                 log.log(.info, .display, "display configuration changed; reasserting held corrections")
                 agent.displaysReconfigured()
-            default: break
+
+            default:
+                break
             }
             return 0
+
         case UINT(WM_DISPLAYCHANGE):
             SetTimer(window.handle, Timer.settle, 500, nil)
             return 0
+
         case UINT(WM_POWERBROADCAST):
             handlePower(wParam, lParam)
             return 1
+
         case UINT(WM_SETTINGCHANGE):
-            if lParam != 0, let text = UnsafePointer<UInt16>(bitPattern: Int(lParam)),
-               String(decodingCString: text, as: UTF16.self) == "ImmersiveColorSet" {
-                refreshTray()   // the taskbar may have switched between light and dark
+            if
+                lParam != 0, let text = UnsafePointer<UInt16>(bitPattern: Int(lParam)),
+                String(decodingCString: text, as: UTF16.self) == "ImmersiveColorSet"
+            {
+                refreshTray() // the taskbar may have switched between light and dark
             }
             return nil
+
         case UINT(WM_QUERYENDSESSION):
             return 1
+
         case UINT(WM_ENDSESSION):
-            if wParam != 0 { stop("the Windows session is ending") }
+            if wParam != 0 {
+                stop("the Windows session is ending")
+            }
             return 0
+
         case taskbarCreated where taskbarCreated != 0:
             tray?.show()
             return 0
+
         default:
             return nil
         }
@@ -211,16 +410,24 @@ import WinSDK
         case 0x12 /* PBT_APMRESUMEAUTOMATIC */:
             agent.systemDidWake()
             SetTimer(window.handle, Timer.settle, 500, nil)
+
         case 0x8013 /* PBT_POWERSETTINGCHANGE */:
-            guard let setting = UnsafePointer<POWERBROADCAST_SETTING>(bitPattern: Int(lParam)),
-                  setting.pointee.DataLength >= 1 else { return }
+            guard
+                let setting = UnsafePointer<POWERBROADCAST_SETTING>(bitPattern: Int(lParam)),
+                setting.pointee.DataLength >= 1
+            else {
+                return
+            }
             // GUID_CONSOLE_DISPLAY_STATE: 0 off, 1 on, 2 dimmed.
             let state = withUnsafeBytes(of: setting.pointee.Data) { $0[0] }
             defer { displayState = state }
-            guard state == 1, let previous = displayState, previous == 0 else { return }
+            guard state == 1, let previous = displayState, previous == 0 else {
+                return
+            }
             log.log(.info, .display, "displays turned back on")
             agent.systemDidWake()
             SetTimer(window.handle, Timer.settle, 500, nil)
+
         default:
             break
         }
@@ -243,81 +450,38 @@ import WinSDK
         tray?.update(summary: agent.summary, tip: tooltip)
     }
 
-    private var tooltip: String {
-        let held = agent.rows.filter { $0.hold == .held }.count
-        switch agent.summary {
-        case .error:
-            return "D65 · " + (agent.rows.first { $0.error != nil }.map { "\($0.display.name): \($0.statusLine)" } ?? "error")
-        case .stale:
-            return "D65 · " + (agent.rows.first { $0.stale != nil }.map { "\($0.display.name) is stale" } ?? "stale")
-        case .holding:
-            return "D65 · \(held) display\(held == 1 ? "" : "s") corrected"
-        case .idle:
-            return agent.rows.contains { $0.correction != nil } ? "D65 · corrections off" : "D65 · no display calibrated"
-        }
-    }
-
-    // MARK: Menu
-
-    /// Menu command identifiers: fixed ones below 100, then ten per display row.
-    private enum Command {
-        case toggle(Int), remove(Int), calibrate, resetColours, openFolder, startAtSignIn, quit, unknown
-
-        static let perRow: UINT = 10
-        init(rawValue: UINT) {
-            switch rawValue {
-            case 1: self = .resetColours
-            case 2: self = .openFolder
-            case 3: self = .startAtSignIn
-            case 4: self = .quit
-            case 5: self = .calibrate
-            case 100...:
-                let row = Int((rawValue - 100) / Self.perRow)
-                switch (rawValue - 100) % Self.perRow {
-                case 0: self = .toggle(row)
-                case 1: self = .remove(row)
-                default: self = .unknown
-                }
-            default: self = .unknown
-            }
-        }
-
-        var rawValue: UINT {
-            switch self {
-            case .resetColours: 1
-            case .openFolder: 2
-            case .startAtSignIn: 3
-            case .quit: 4
-            case .calibrate: 5
-            case .toggle(let row): 100 + UINT(row) * Self.perRow
-            case .remove(let row): 101 + UINT(row) * Self.perRow
-            case .unknown: 0
-            }
-        }
-    }
-
-    /// The rows as the menu showed them, so a command acts on the display the user saw.
-    private var menuRows: [DisplayStatus] = []
-
     private func showMenu() {
-        guard let handle = window.handle, let menu = CreatePopupMenu() else { return }
+        guard let handle = window.handle, let menu = CreatePopupMenu() else {
+            return
+        }
         defer { DestroyMenu(menu) }
         menuRows = agent.rows
         for (index, row) in menuRows.enumerated() {
-            guard let submenu = CreatePopupMenu() else { continue }
+            guard let submenu = CreatePopupMenu() else {
+                continue
+            }
             add(submenu, row.statusLine, enabled: false)
-            if let note = row.note { add(submenu, note, enabled: false) }
+            if let note = row.note {
+                add(submenu, note, enabled: false)
+            }
             if row.correction != nil {
                 AppendMenuW(submenu, UINT(MF_SEPARATOR), 0, nil)
-                add(submenu, "Correction On", command: .toggle(index),
-                    checked: row.hold == .held || row.hold == .previewing, enabled: row.hold != .previewing)
+                add(
+                    submenu,
+                    "Correction On",
+                    command: .toggle(index),
+                    checked: row.hold == .held || row.hold == .previewing,
+                    enabled: row.hold != .previewing,
+                )
                 add(submenu, "Remove Stored Correction…", command: .remove(index))
             }
             // The tab right-aligns the short state, like a menu's shortcut column.
             let label = "\(row.display.name)\t\(Self.shortState(row))"
             _ = label.menuText.withWide { AppendMenuW(menu, UINT(MF_POPUP), UINT_PTR(UInt(bitPattern: submenu)), $0) }
         }
-        if menuRows.isEmpty { add(menu, "No displays", enabled: false) }
+        if menuRows.isEmpty {
+            add(menu, "No displays", enabled: false)
+        }
         AppendMenuW(menu, UINT(MF_SEPARATOR), 0, nil)
         add(menu, "Calibrate Display…", command: .calibrate)
         SetMenuDefaultItem(menu, Command.calibrate.rawValue, 0)
@@ -338,71 +502,69 @@ import WinSDK
         PostMessageW(handle, UINT(WM_NULL), 0, 0)
     }
 
-    private func add(_ menu: HMENU, _ text: String, command: Command = .unknown,
-                     checked: Bool = false, enabled: Bool = true) {
+    private func add(
+        _ menu: HMENU,
+        _ text: String,
+        command: Command = .unknown,
+        checked: Bool = false,
+        enabled: Bool = true,
+    ) {
         var flags = UINT(MF_STRING)
-        if checked { flags |= UINT(MF_CHECKED) }
-        if !enabled { flags |= UINT(MF_GRAYED) }
-        _ = text.menuText.withWide { AppendMenuW(menu, flags, UINT_PTR(command.rawValue), $0) }
-    }
-
-    private static func shortState(_ row: DisplayStatus) -> String {
-        if row.error != nil { return "Error" }
-        guard row.correction != nil else { return "Not calibrated" }
-        if row.stale != nil { return "Stale" }
-        switch row.hold {
-        case .held: return "Corrected"
-        case .previewing: return "Previewing"
-        case .paused: return "Off"
-        case .none: return "Not held"
+        if checked {
+            flags |= UINT(MF_CHECKED)
         }
+        if !enabled {
+            flags |= UINT(MF_GRAYED)
+        }
+        _ = text.menuText.withWide { AppendMenuW(menu, flags, UINT_PTR(command.rawValue), $0) }
     }
 
     private func perform(_ command: Command) {
         switch command {
-        case .toggle(let index):
-            guard menuRows.indices.contains(index) else { return }
+        case let .toggle(index):
+            guard menuRows.indices.contains(index) else {
+                return
+            }
             let row = menuRows[index]
             agent.setEnabled(!(row.hold == .held || row.hold == .previewing), for: row.id)
-        case .remove(let index):
-            guard menuRows.indices.contains(index) else { return }
+
+        case let .remove(index):
+            guard menuRows.indices.contains(index) else {
+                return
+            }
             let row = menuRows[index]
             let question = "Remove the stored correction for \(row.display.name)? The display goes back to its own colours."
             let answer = question.withWide { text in
                 "D65".withWide { title in MessageBoxW(window.handle, text, title, UINT(MB_ICONQUESTION | MB_OKCANCEL)) }
             }
-            if answer == IDOK { agent.removeCorrection(for: row.id) }
+            if answer == IDOK {
+                agent.removeCorrection(for: row.id)
+            }
+
         case .calibrate:
             openSession()
+
         case .resetColours:
             agent.resetDisplayColours()
+
         case .openFolder:
             try? FileManager.default.createDirectory(at: AppPaths.base, withIntermediateDirectories: true)
             _ = "open".withWide { verb in
                 AppPaths.base.path.withWide { path in ShellExecuteW(nil, verb, path, nil, nil, Int32(SW_SHOWNORMAL)) }
             }
+
         case .startAtSignIn:
             let enable = !StartAtSignIn.isEnabled
             StartAtSignIn.set(enable, executable: Self.executablePath)
             log.lifecycle("start at sign-in is \(StartAtSignIn.isEnabled ? "on" : "off")")
+
         case .quit:
             quit()
+
         case .unknown:
             break
         }
     }
-
-    // MARK: Helpers
-
-    nonisolated static var executablePath: String {
-        var buffer = [UInt16](repeating: 0, count: 32_768)
-        let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
-        return String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
-    }
-
-    /// GUID_CONSOLE_DISPLAY_STATE {6FE69556-704A-47A0-8F24-C28D936FDA47}.
-    private static let consoleDisplayState = GUID(Data1: 0x6FE6_9556, Data2: 0x704A, Data3: 0x47A0,
-                                                  Data4: (0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47))
 }
 
 /// The per-user Run key, which starts the app at sign-in.
@@ -435,6 +597,8 @@ enum StartAtSignIn {
 
 private extension String {
     /// `&` marks a menu mnemonic; a display name may contain one literally.
-    var menuText: String { replacingOccurrences(of: "&", with: "&&") }
+    var menuText: String {
+        replacingOccurrences(of: "&", with: "&&")
+    }
 }
 #endif

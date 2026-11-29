@@ -10,7 +10,8 @@ import Foundation
 
 @main
 struct D65CLI {
-    @MainActor static func main() {
+    @MainActor
+    static func main() {
         var arguments = Array(CommandLine.arguments.dropFirst())
         guard let command = arguments.first else {
             printUsage()
@@ -21,39 +22,62 @@ struct D65CLI {
         switch command {
         case "selftest":
             exit(SelfTest.runAll() ? 0 : 1)
+
         case "gains":
             runGains(arguments)
+
         case "cct":
             runCCT(arguments)
+
         case "target":
             runTarget(arguments)
+
         case "observers":
             for observer in Observer.allCases {
-                guard let target = observer.d65 else { fail("CIE data unavailable for \(observer.rawValue)") }
+                guard let target = observer.d65 else {
+                    fail("CIE data unavailable for \(observer.rawValue)")
+                }
                 let xyz = target.xyz()
-                print(String(format: "%@  x=%.12f y=%.12f  XYZ(Y=1)=%.12f 1 %.12f",
-                             observer.rawValue, target.x, target.y, xyz.x, xyz.z))
+                print(String(
+                    format: "%@  x=%.12f y=%.12f  XYZ(Y=1)=%.12f 1 %.12f",
+                    observer.rawValue,
+                    target.x,
+                    target.y,
+                    xyz.x,
+                    xyz.z,
+                ))
             }
+
         case "error":
-            guard let values = parseDoubles(arguments, expected: 2) else { fail("error expects two numbers: x y") }
+            guard let values = parseDoubles(arguments, expected: 2) else {
+                fail("error expects two numbers: x y")
+            }
             let observer = selectedObserver(arguments)
-            guard let target = observer.d65 else { fail("CIE data unavailable for \(observer.rawValue)") }
+            guard let target = observer.d65 else {
+                fail("CIE data unavailable for \(observer.rawValue)")
+            }
             let white = Chromaticity(x: values[0], y: values[1]).xyz()
             print("observer \(observer.rawValue)")
             for metric in WhiteErrorMetric.allCases {
                 let label = metric.label.padding(toLength: 14, withPad: " ", startingAt: 0)
                 print(label + String(format: "%7.3f   ", metric.whiteError(white, target: target)) + metric.definition)
             }
+
         case "verify":
             runVerification(arguments)
+
         case "display":
             runDisplay(arguments)
+
         case "serve":
             runServe(arguments)
+
         case "ddc":
             runDDC(arguments)
+
         case "-h", "--help", "help":
             printUsage()
+
         default:
             FileHandle.standardError.write(Data("unknown command: \(command)\n".utf8))
             printUsage()
@@ -115,13 +139,19 @@ struct D65CLI {
 
               d65 ddc gain --r <n> --g <n> --b <n>
                   Write RGB gain (VCP 0x16/0x18/0x1A) and verify the read-back.
-            """
+            """,
         )
     }
 
     static func selectedObserver(_ arguments: [String]) -> Observer {
-        guard let index = arguments.firstIndex(of: "--observer") else { return .cie1931TwoDegree }
-        let names: [String: Observer] = ["cie1931-2": .cie1931TwoDegree, "cie2015-2": .cie2015TwoDegree, "cie2015-10": .cie2015TenDegree]
+        guard let index = arguments.firstIndex(of: "--observer") else {
+            return .cie1931TwoDegree
+        }
+        let names: [String: Observer] = [
+            "cie1931-2": .cie1931TwoDegree,
+            "cie2015-2": .cie2015TwoDegree,
+            "cie2015-10": .cie2015TenDegree,
+        ]
         guard index + 1 < arguments.count, let observer = names[arguments[index + 1]] else {
             fail("--observer expects cie1931-2, cie2015-2 or cie2015-10; input xy must already use that observer")
         }
@@ -136,7 +166,9 @@ struct D65CLI {
             return 0
             #endif
         }
-        guard id.isFinite, id.rounded() == id, id >= 0, id <= Double(UInt32.max) else { fail("invalid display ID") }
+        guard id.isFinite, id.rounded() == id, id >= 0, id <= Double(UInt32.max) else {
+            fail("invalid display ID")
+        }
         return UInt32(id)
     }
 
@@ -144,7 +176,9 @@ struct D65CLI {
     static func gitRevision() -> String {
         let process = Process()
         #if os(Windows)
-        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ComSpec"] ?? "C:\\Windows\\System32\\cmd.exe")
+        process
+            .executableURL = URL(fileURLWithPath: ProcessInfo.processInfo
+                .environment["ComSpec"] ?? "C:\\Windows\\System32\\cmd.exe")
         process.arguments = ["/c", "git describe --always --dirty"]
         #else
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
@@ -153,7 +187,9 @@ struct D65CLI {
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return "unknown" }
+        guard (try? process.run()) != nil else {
+            return "unknown"
+        }
         process.waitUntilExit()
         let text = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -164,7 +200,9 @@ struct D65CLI {
 
     static func parseDoubles(_ arguments: [String], expected: Int) -> [Double]? {
         let positional = arguments.prefix { !$0.hasPrefix("--") }
-        guard positional.count == expected else { return nil }
+        guard positional.count == expected else {
+            return nil
+        }
         let values = positional.compactMap(Double.init)
         return values.count == expected ? values : nil
     }

@@ -7,13 +7,19 @@ public struct EDIDIdentity: Sendable, Hashable {
     public let serial: UInt32
 
     public init(vendor: UInt32, product: UInt32, serial: UInt32) {
-        self.vendor = vendor; self.product = product; self.serial = serial
+        self.vendor = vendor
+        self.product = product
+        self.serial = serial
     }
 
     /// Validates the fixed header and the block checksum; nil for anything else.
     public init?(edid bytes: [UInt8]) {
-        guard bytes.count >= 128, Array(bytes.prefix(8)) == [0, 255, 255, 255, 255, 255, 255, 0],
-              bytes.prefix(128).reduce(0, { ($0 + Int($1)) & 255 }) == 0 else { return nil }
+        guard
+            bytes.count >= 128, Array(bytes.prefix(8)) == [0, 255, 255, 255, 255, 255, 255, 0],
+            bytes.prefix(128).reduce(0, { ($0 + Int($1)) & 255 }) == 0
+        else {
+            return nil
+        }
         vendor = UInt32(bytes[8]) << 8 | UInt32(bytes[9])
         product = UInt32(bytes[10]) | UInt32(bytes[11]) << 8
         serial = UInt32(bytes[12]) | UInt32(bytes[13]) << 8 | UInt32(bytes[14]) << 16 | UInt32(bytes[15]) << 24
@@ -28,7 +34,9 @@ public struct DDCCandidate: Sendable {
     public let makeTransport: @Sendable () -> (any DDCTransport)?
 
     public init(entryID: UInt64, edid: EDIDIdentity, makeTransport: @escaping @Sendable () -> (any DDCTransport)?) {
-        self.entryID = entryID; self.edid = edid; self.makeTransport = makeTransport
+        self.entryID = entryID
+        self.edid = edid
+        self.makeTransport = makeTransport
     }
 
     /// The single candidate whose EDID matches, or nil when none or several do. Two identical panels
@@ -48,32 +56,46 @@ public struct DDCCandidate: Sendable {
 public final class DDCRegistry: @unchecked Sendable {
     private enum Entry { case found(UInt64), missing(since: TimeInterval) }
 
-    private let enumerate: @Sendable () -> [DDCCandidate]
-    private let identify: @Sendable (UInt32) -> EDIDIdentity?
-    private let timing: DDCTiming
-    private let lock = NSLock()
-    private var entries: [UInt32: Entry] = [:]
-    private var endpoints: [UInt64: DDCDisplay] = [:]
     /// How long "no endpoint" is believed before asking the registry again.
     public var missingLifetime: TimeInterval = 10
     /// Consecutive failed exchanges after which a cached endpoint is re-matched and rebuilt.
     public var failureThreshold = 3
     public private(set) var enumerationCount = 0
 
-    public init(enumerate: @escaping @Sendable () -> [DDCCandidate], identify: @escaping @Sendable (UInt32) -> EDIDIdentity?,
-                timing: DDCTiming = .system) {
-        self.enumerate = enumerate; self.identify = identify; self.timing = timing
+    private let enumerate: @Sendable () -> [DDCCandidate]
+    private let identify: @Sendable (UInt32) -> EDIDIdentity?
+    private let timing: DDCTiming
+    private let lock = NSLock()
+    private var entries: [UInt32: Entry] = [:]
+    private var endpoints: [UInt64: DDCDisplay] = [:]
+
+    public init(
+        enumerate: @escaping @Sendable () -> [DDCCandidate],
+        identify: @escaping @Sendable (UInt32) -> EDIDIdentity?,
+        timing: DDCTiming = .system,
+    ) {
+        self.enumerate = enumerate
+        self.identify = identify
+        self.timing = timing
     }
 
     public func display(for displayID: UInt32) -> DDCDisplay? {
         lock.lock()
         defer { lock.unlock() }
         switch entries[displayID] {
-        case .found(let entryID)?:
-            if let endpoint = endpoints[entryID], endpoint.statistics.consecutiveFailures < failureThreshold { return endpoint }
-            endpoints[entryID] = nil   // stale service: rebuild its transport on re-match
-        case .missing(let since)?:
-            if timing.now() - since < missingLifetime { return nil }
+        case let .found(entryID)?:
+            if
+                let endpoint = endpoints[entryID],
+                endpoint.statistics.consecutiveFailures < failureThreshold
+            {
+                return endpoint
+            }
+            endpoints[entryID] = nil // stale service: rebuild its transport on re-match
+        case let .missing(since)?:
+            if timing.now() - since < missingLifetime {
+                return nil
+            }
+
         case nil:
             break
         }
@@ -88,8 +110,10 @@ public final class DDCRegistry: @unchecked Sendable {
 
     private func match(_ displayID: UInt32) -> DDCDisplay? {
         enumerationCount += 1
-        guard let identity = identify(displayID),
-              let candidate = DDCCandidate.unique(in: enumerate(), matching: identity) else {
+        guard
+            let identity = identify(displayID),
+            let candidate = DDCCandidate.unique(in: enumerate(), matching: identity)
+        else {
             entries[displayID] = .missing(since: timing.now())
             return nil
         }

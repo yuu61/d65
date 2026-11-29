@@ -69,11 +69,17 @@ public enum MessageFraming {
     }
 
     public static func decode(_ frame: Data) throws -> CalibrationMessage {
-        guard frame.count >= 4 else { throw FramingError.truncated }
+        guard frame.count >= 4 else {
+            throw FramingError.truncated
+        }
         let length = frame.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
-        guard length <= maximumFrameSize else { throw FramingError.frameTooLarge(Int(length)) }
-        guard frame.count >= 4 + Int(length) else { throw FramingError.truncated }
-        let payload = frame.subdata(in: 4..<(4 + Int(length)))
+        guard length <= maximumFrameSize else {
+            throw FramingError.frameTooLarge(Int(length))
+        }
+        guard frame.count >= 4 + Int(length) else {
+            throw FramingError.truncated
+        }
+        let payload = frame.subdata(in: 4 ..< (4 + Int(length)))
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         do {
@@ -88,11 +94,15 @@ public enum MessageFraming {
         var messages: [CalibrationMessage] = []
         while buffer.count >= 4 {
             let length = buffer.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
-            guard length <= maximumFrameSize else { throw FramingError.frameTooLarge(Int(length)) }
+            guard length <= maximumFrameSize else {
+                throw FramingError.frameTooLarge(Int(length))
+            }
             let total = 4 + Int(length)
-            guard buffer.count >= total else { break }
+            guard buffer.count >= total else {
+                break
+            }
             let frame = buffer.prefix(total)
-            messages.append(try decode(Data(frame)))
+            try messages.append(decode(Data(frame)))
             buffer.removeFirst(total)
         }
         return messages

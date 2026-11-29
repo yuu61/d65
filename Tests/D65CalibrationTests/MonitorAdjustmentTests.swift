@@ -2,10 +2,6 @@ import D65Display
 import XCTest
 
 final class MonitorAdjustmentTests: XCTestCase {
-    private func endpoint(_ transport: any DDCTransport) -> DDCDisplay {
-        DDCDisplay(transport: transport, timing: VirtualClock().timing)
-    }
-
     func testUsesHardwareRangeAndClampsWrite() throws {
         let monitor = FakeMonitor(values: [0x10: (100, 255)])
         let ddc = endpoint(monitor)
@@ -34,33 +30,60 @@ final class MonitorAdjustmentTests: XCTestCase {
         let monitor = FakeMonitor(values: [0x12: (50, 100)])
         let ddc = endpoint(IgnoringWrites(monitor: monitor))
         XCTAssertThrowsError(try MonitorAdjustment.contrast.set(75, maximum: 100, on: ddc)) { error in
-            guard case AdjustmentError.notAccepted(let actual) = error else { return XCTFail("\(error)") }
+            guard case let AdjustmentError.notAccepted(actual) = error else {
+                return XCTFail("\(error)")
+            }
             XCTAssertEqual(actual.current, 50)
         }
     }
 
     func testFailedWriteAndMissingReadbackAreDistinct() {
-        XCTAssertThrowsError(try MonitorAdjustment.brightness.set(75, maximum: 100,
-            on: endpoint(FailedTransport()))) { error in
-            guard case AdjustmentError.writeFailed = error else { return XCTFail("\(error)") }
+        XCTAssertThrowsError(try MonitorAdjustment.brightness.set(
+            75,
+            maximum: 100,
+            on: endpoint(FailedTransport()),
+        )) { error in
+            guard case AdjustmentError.writeFailed = error else {
+                return XCTFail("\(error)")
+            }
         }
-        XCTAssertThrowsError(try MonitorAdjustment.brightness.set(75, maximum: 100,
-            on: endpoint(FakeMonitor()))) { error in
-            guard case AdjustmentError.unverified = error else { return XCTFail("\(error)") }
+        XCTAssertThrowsError(try MonitorAdjustment.brightness.set(
+            75,
+            maximum: 100,
+            on: endpoint(FakeMonitor()),
+        )) { error in
+            guard case AdjustmentError.unverified = error else {
+                return XCTFail("\(error)")
+            }
         }
+    }
+
+    private func endpoint(_ transport: any DDCTransport) -> DDCDisplay {
+        DDCDisplay(transport: transport, timing: VirtualClock().timing)
     }
 }
 
 private struct IgnoringWrites: DDCTransport {
     let monitor: FakeMonitor
+
     func write(_ packet: [UInt8]) -> Bool {
-        if packet.count > 1, packet[1] == 0x03 { return true }
+        if packet.count > 1, packet[1] == 0x03 {
+            return true
+        }
         return monitor.write(packet)
     }
-    func read(count: Int) -> [UInt8]? { monitor.read(count: count) }
+
+    func read(count: Int) -> [UInt8]? {
+        monitor.read(count: count)
+    }
 }
 
 private struct FailedTransport: DDCTransport {
-    func write(_ packet: [UInt8]) -> Bool { false }
-    func read(count: Int) -> [UInt8]? { nil }
+    func write(_: [UInt8]) -> Bool {
+        false
+    }
+
+    func read(count _: Int) -> [UInt8]? {
+        nil
+    }
 }

@@ -38,7 +38,9 @@ struct SelfTest {
             let warm = Chromaticity(x: 0.3320, y: 0.3470).xyz(luminance: 200)
             let gains = WhitePointSolver.gains(measuredWhite: warm)
             let corrected = WhitePointSolver.predictedWhite(after: gains, measuredWhite: warm)
-            guard let c = corrected.chromaticity else { return false }
+            guard let c = corrected.chromaticity else {
+                return false
+            }
             return gains.r < 1 && abs(c.x - 0.3127) < 1e-6 && abs(c.y - 0.3290) < 1e-6
         }
 
@@ -71,8 +73,8 @@ struct SelfTest {
                 xyz: XYZ(x: 0.9505, y: 1, z: 1.089),
                 lux: 120,
                 channels: [0.4, 0.5, 0.6],
-                reportedCCT: 6504,
-                capturedAt: Date(timeIntervalSince1970: 1_700_000_000)
+                reportedCCT: 6_504,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
             )
             let messages: [CalibrationMessage] = [
                 .hello(deviceModel: "iPhone15,2", build: "21A360"),
@@ -81,7 +83,7 @@ struct SelfTest {
             ]
             var buffer = Data()
             for message in messages {
-                buffer.append(try MessageFraming.encode(message))
+                try buffer.append(MessageFraming.encode(message))
             }
             let drained = try MessageFraming.drain(&buffer)
             return drained == messages && buffer.isEmpty

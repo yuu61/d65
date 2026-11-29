@@ -13,8 +13,9 @@ import D65Link
 import Foundation
 
 // `display`: list, probe, apply and reset a display's transfer table.
+@MainActor
 extension D65CLI {
-    @MainActor static func runDisplay(_ arguments: [String]) {
+    static func runDisplay(_ arguments: [String]) {
         #if os(macOS)
         guard let subcommand = arguments.first else {
             fail("display expects probe, apply or reset")
@@ -25,14 +26,22 @@ extension D65CLI {
         switch subcommand {
         case "list":
             for screen in NSScreen.screens {
-                let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+                let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
+                    .uint32Value ?? 0
                 print("\(id)  \(screen.localizedName)\(id == CGMainDisplayID() ? " (main)" : "")")
             }
+
         case "probe":
             do {
                 let snapshot = try output.probe()
                 print("display \(snapshot.displayID)  table entries=\(snapshot.count)")
-                let indices: [Int] = [0, snapshot.count / 4, snapshot.count / 2, 3 * snapshot.count / 4, snapshot.count - 1]
+                let indices: [Int] = [
+                    0,
+                    snapshot.count / 4,
+                    snapshot.count / 2,
+                    3 * snapshot.count / 4,
+                    snapshot.count - 1,
+                ]
                 func formatted(_ name: String, _ table: [Double]) -> String {
                     let values = indices.map { String(format: "%.4f", table[$0]) }
                     return "  " + name + ": " + values.joined(separator: "  ")
@@ -89,38 +98,54 @@ extension D65CLI {
         let preferred = WindowsDisplayDirectory.preferred(in: displays)?.id
         if arguments.first == "reset" {
             let options = parseOptions(arguments)
-            guard let target = options["display-id"] != nil
-                    ? displays.first(where: { $0.id == selectedDisplayID(options) })
-                    : displays.first(where: { $0.id == preferred }) else { fail("no such display; see display list") }
-            let neutral = (0..<256).map { Double($0) / 255 }
+            guard
+                let target = options["display-id"] != nil
+                ? displays.first(where: { $0.id == selectedDisplayID(options) })
+                : displays.first(where: { $0.id == preferred })
+            else {
+                fail("no such display; see display list")
+            }
+            let neutral = (0 ..< 256).map { Double($0) / 255 }
             do {
                 try WindowsGammaBackend(display: target).restore(
-                    DisplayTransferSnapshot(displayID: target.id, red: neutral, green: neutral, blue: neutral))
+                    DisplayTransferSnapshot(displayID: target.id, red: neutral, green: neutral, blue: neutral),
+                )
                 print("display \(target.id) (\(target.name)): neutral gamma ramp written")
             } catch { fail("reset failed: \(error)") }
             return
         }
         if arguments.first == "probe" {
             let options = parseOptions(arguments)
-            guard let target = options["display-id"] != nil
-                    ? displays.first(where: { $0.id == selectedDisplayID(options) })
-                    : displays.first(where: { $0.id == preferred }) else { fail("no such display; see display list") }
+            guard
+                let target = options["display-id"] != nil
+                ? displays.first(where: { $0.id == selectedDisplayID(options) })
+                : displays.first(where: { $0.id == preferred })
+            else {
+                fail("no such display; see display list")
+            }
             do {
                 let snapshot = try WindowsGammaBackend(display: target).probe()
                 print("display \(target.id) (\(target.name))  ramp entries=\(snapshot.count)")
                 for (name, table) in [("R", snapshot.red), ("G", snapshot.green), ("B", snapshot.blue)] {
-                    print("  \(name): " + [0, 64, 128, 192, 255].map { String(format: "%.4f", table[$0]) }.joined(separator: "  "))
+                    print("  \(name): " + [0, 64, 128, 192, 255]
+                        .map { String(format: "%.4f", table[$0]) }
+                        .joined(separator: "  "))
                 }
                 print("  (positions: 0, 25%, 50%, 75%, 100%)")
             } catch { fail("probe failed: \(error)") }
             return
         }
-        guard arguments.first == "list" else { fail("on Windows, display supports list, probe and reset") }
+        guard arguments.first == "list" else {
+            fail("on Windows, display supports list, probe and reset")
+        }
         for display in displays {
-            let notes = [display.isPrimary ? "primary" : nil, display.isInternal ? "built-in" : nil,
-                         display.id == preferred ? "default target" : nil].compactMap { $0 }
+            let notes = [
+                display.isPrimary ? "primary" : nil,
+                display.isInternal ? "built-in" : nil,
+                display.id == preferred ? "default target" : nil,
+            ].compactMap(\.self)
             print("\(display.id)  \(display.name)  \(display.width)×\(display.height) @ \(Int(display.refreshRate)) Hz"
-                  + (notes.isEmpty ? "" : "  (" + notes.joined(separator: ", ") + ")"))
+                + (notes.isEmpty ? "" : "  (" + notes.joined(separator: ", ") + ")"))
         }
         #else
         fail("display commands need macOS or Windows")

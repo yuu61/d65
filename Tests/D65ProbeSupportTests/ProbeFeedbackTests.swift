@@ -12,14 +12,18 @@ final class ProbeFeedbackTests: XCTestCase {
                 for pulse in plan.pulses {
                     XCTAssertGreaterThanOrEqual(pulse.intensity, 0.3, "\(cue) would be lost on the hardware")
                     XCTAssertLessThanOrEqual(pulse.intensity, 0.9)
-                    XCTAssertTrue((0.3...0.6).contains(pulse.sharpness))
+                    XCTAssertTrue((0.3 ... 0.6).contains(pulse.sharpness))
                 }
             }
         }
-        XCTAssertGreaterThan(ProbeHapticCue.measurementStarted.plan(strength: .clear).pulses[0].intensity,
-                             ProbeHapticCue.measurementStarted.plan(strength: .subtle).pulses[0].intensity)
-        XCTAssertNotEqual(ProbeHapticCue.success.plan(strength: .subtle).pulses,
-                          ProbeHapticCue.failure.plan(strength: .subtle).pulses)
+        XCTAssertGreaterThan(
+            ProbeHapticCue.measurementStarted.plan(strength: .clear).pulses[0].intensity,
+            ProbeHapticCue.measurementStarted.plan(strength: .subtle).pulses[0].intensity,
+        )
+        XCTAssertNotEqual(
+            ProbeHapticCue.success.plan(strength: .subtle).pulses,
+            ProbeHapticCue.failure.plan(strength: .subtle).pulses,
+        )
     }
 
     func testBurstsAndRepeatedTerminalEventsDoNotBecomeVibrationLoops() {
@@ -96,14 +100,22 @@ final class ProbeFeedbackTests: XCTestCase {
     func testPatchCuesFitOnlyInSettlingAndNeverReplayForDuplicateRequests() throws {
         var policy = ProbeFeedbackPolicy()
         let first = UUID(), next = UUID()
-        XCTAssertEqual(try XCTUnwrap(policy.openWindow(id: first, first: true, verification: false, settlingSeconds: 0.5, at: 0)).cue, .measurementStarted)
+        XCTAssertEqual(
+            try XCTUnwrap(policy.openWindow(id: first, first: true, verification: false, settlingSeconds: 0.5, at: 0))
+                .cue,
+            .measurementStarted,
+        )
         XCTAssertNil(policy.openWindow(id: first, first: true, verification: false, settlingSeconds: 0.5, at: 1))
         XCTAssertNil(policy.request(.selection, at: 1))
         XCTAssertNil(policy.request(.alignmentFinished, at: 1))
         policy.closeWindow(id: UUID())
         XCTAssertNil(policy.request(.selection, at: 2), "a stale close cannot unlock a current window")
         policy.closeWindow(id: first)
-        XCTAssertEqual(try XCTUnwrap(policy.openWindow(id: next, first: false, verification: true, settlingSeconds: 0.5, at: 3)).cue, .verification)
+        XCTAssertEqual(
+            try XCTUnwrap(policy.openWindow(id: next, first: false, verification: true, settlingSeconds: 0.5, at: 3))
+                .cue,
+            .verification,
+        )
         policy.closeWindow(id: next)
         XCTAssertNotNil(policy.request(.selection, at: 4))
     }
@@ -125,12 +137,19 @@ final class ProbeFeedbackTests: XCTestCase {
         XCTAssertNil(policy.alignment(tilted, at: 1))
         XCTAssertNil(policy.alignment(tilted, at: 1.5))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(tilted, at: 1.61)).cue, .surfaceFound)
-        for i in 0..<20 { XCTAssertNil(policy.alignment(tilted, at: 2 + Double(i) * 0.2)) }
+        for i in 0 ..< 20 {
+            XCTAssertNil(policy.alignment(tilted, at: 2 + Double(i) * 0.2))
+        }
         let level = DepthAlignmentReading(status: .estimate, distanceMeters: 0.5, tiltDegrees: 2, message: "Surface")
         XCTAssertNil(policy.alignment(level, at: 7))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(level, at: 7.61)).cue, .surfaceLevel)
-        for i in 0..<20 {
-            let jitter = DepthAlignmentReading(status: .estimate, distanceMeters: 0.5, tiltDegrees: i % 2 == 0 ? 2.9 : 3.2, message: "Surface")
+        for i in 0 ..< 20 {
+            let jitter = DepthAlignmentReading(
+                status: .estimate,
+                distanceMeters: 0.5,
+                tiltDegrees: i % 2 == 0 ? 2.9 : 3.2,
+                message: "Surface",
+            )
             XCTAssertNil(policy.alignment(jitter, at: 8 + Double(i) * 0.2))
         }
         let near = DepthAlignmentReading(status: .estimate, distanceMeters: 0.28, tiltDegrees: 2, message: "Surface")
@@ -146,8 +165,15 @@ final class ProbeFeedbackTests: XCTestCase {
         XCTAssertNil(policy.alignment(missing, at: 1))
         XCTAssertNil(policy.alignment(missing, at: 1.8))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(missing, at: 2.1)).cue, .alignmentUnavailable)
-        for i in 0..<30 { XCTAssertNil(policy.alignment(missing, at: 3 + Double(i) * 0.2)) }
-        let contact = DepthAlignmentReading(status: .estimate, distanceMeters: 0.005, tiltDegrees: 0, message: "Invalid close depth")
+        for i in 0 ..< 30 {
+            XCTAssertNil(policy.alignment(missing, at: 3 + Double(i) * 0.2))
+        }
+        let contact = DepthAlignmentReading(
+            status: .estimate,
+            distanceMeters: 0.005,
+            tiltDegrees: 0,
+            message: "Invalid close depth",
+        )
         XCTAssertNil(policy.alignment(contact, at: 12))
     }
 

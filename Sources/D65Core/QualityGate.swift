@@ -25,7 +25,7 @@ public struct QualityGate: Codable, Sendable {
     public init(
         minimumPreCorrectionDeltaE: Double = 2.5,
         maximumPostCorrectionDeltaE: Double = 5.0,
-        maximumLuminanceLoss: Double = 0.20
+        maximumLuminanceLoss: Double = 0.20,
     ) {
         self.minimumPreCorrectionDeltaE = minimumPreCorrectionDeltaE
         self.maximumPostCorrectionDeltaE = maximumPostCorrectionDeltaE

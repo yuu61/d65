@@ -8,14 +8,18 @@ import Foundation
 /// on DDC/CI for tens to hundreds of milliseconds and are called off it.
 public protocol AgentPlatform: Sendable {
     /// Every online display.
-    @MainActor func onlineDisplays() -> [DisplayInfo]
+    @MainActor
+    func onlineDisplays() -> [DisplayInfo]
     /// False while the display sleeps: its DDC endpoint doesn't answer then.
-    @MainActor func isAwake(displayID: UInt32) -> Bool
+    @MainActor
+    func isAwake(displayID: UInt32) -> Bool
     /// The display's transfer table, which a held correction scales.
-    @MainActor func transferTable(displayID: UInt32) -> any TransferTableBackend
+    @MainActor
+    func transferTable(displayID: UInt32) -> any TransferTableBackend
     /// Return every display's colour tables to the system's defaults, for the state where D65 can't
     /// vouch for what is on the display.
-    @MainActor func resetSystemColours()
+    @MainActor
+    func resetSystemColours()
 
     /// Read the settings a correction is guarded against. Blocking.
     func monitorReading(displayID: UInt32) -> MonitorReading
@@ -26,8 +30,13 @@ public protocol AgentPlatform: Sendable {
     /// `identity` guards against the ID now belonging to another display. Empty when none answer.
     func readAdjustments(displayID: UInt32, identity: String) async -> [MonitorAdjustment: DDCValue]
     /// Write one control and return what the monitor reports afterwards.
-    func setAdjustment(_ control: MonitorAdjustment, value: UInt16, maximum: UInt16,
-                       displayID: UInt32, identity: String) async throws -> DDCValue
+    func setAdjustment(
+        _ control: MonitorAdjustment,
+        value: UInt16,
+        maximum: UInt16,
+        displayID: UInt32,
+        identity: String,
+    ) async throws -> DDCValue
     /// While suspended, reads return nothing and writes fail. Returns after any exchange in flight
     /// has finished, so a session can start measuring once it returns.
     func setAdjustmentsSuspended(_ suspended: Bool) async
@@ -35,11 +44,15 @@ public protocol AgentPlatform: Sendable {
     /// Put back any display's original table that an earlier run left on it. Called once, before
     /// the agent holds anything. Only platforms whose tables outlive the process need it (Windows);
     /// on macOS the system reverts them when the process exits.
-    @MainActor func recoverLeftoverTables() -> [TableJournal.Recovery]
+    @MainActor
+    func recoverLeftoverTables() -> [TableJournal.Recovery]
 }
 
-extension AgentPlatform {
-    @MainActor public func recoverLeftoverTables() -> [TableJournal.Recovery] { [] }
+@MainActor
+public extension AgentPlatform {
+    func recoverLeftoverTables() -> [TableJournal.Recovery] {
+        []
+    }
 }
 
 public enum AgentLogLevel: Sendable {
@@ -67,5 +80,6 @@ public protocol AgentLog: Sendable {
 
 public struct SilentAgentLog: AgentLog {
     public init() {}
-    public func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String) {}
+
+    public func log(_: AgentLogLevel, _: AgentLogCategory, _: String) {}
 }

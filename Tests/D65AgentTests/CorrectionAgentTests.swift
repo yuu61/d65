@@ -10,15 +10,34 @@ private final class FakeTable: TransferTableBackend, @unchecked Sendable {
     let original: DisplayTransferSnapshot
     var table: DisplayTransferSnapshot
     private(set) var writes = 0
+
+    var isOriginal: Bool {
+        table.blue == original.blue && table.red == original.red
+    }
+
     init(displayID: UInt32) {
-        original = DisplayTransferSnapshot(displayID: displayID, red: [0, 0.5, 1], green: [0, 0.5, 1], blue: [0, 0.5, 1])
+        original = DisplayTransferSnapshot(
+            displayID: displayID,
+            red: [0, 0.5, 1],
+            green: [0, 0.5, 1],
+            blue: [0, 0.5, 1],
+        )
         table = original
     }
-    func probe() throws -> DisplayTransferSnapshot { table }
-    func restore(_ snapshot: DisplayTransferSnapshot) throws { table = snapshot; writes += 1 }
-    var isOriginal: Bool { table.blue == original.blue && table.red == original.red }
+
+    func probe() throws -> DisplayTransferSnapshot {
+        table
+    }
+
+    func restore(_ snapshot: DisplayTransferSnapshot) throws {
+        table = snapshot
+        writes += 1
+    }
+
     /// What a display reset or reconnect does to the table.
-    func systemReset() { table = original }
+    func systemReset() {
+        table = original
+    }
 }
 
 private final class FakePlatform: AgentPlatform, @unchecked Sendable {
@@ -32,79 +51,162 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         var resets = 0
         var tables: [UInt32: FakeTable] = [:]
     }
-    private let lock = NSLock()
+
     /// When set, tables are journaled as on Windows, where they outlive the process.
     var journal: TableJournal?
+
+    private let lock = NSLock()
     private var state = State()
-    private func locked<T>(_ body: (inout State) -> T) -> T { lock.withLock { body(&state) } }
 
     var displays: [DisplayInfo] {
         get { locked { $0.displays } }
         set { locked { $0.displays = newValue } }
     }
-    func setReading(_ reading: MonitorReading, for displayID: UInt32) { locked { $0.readings[displayID] = reading } }
-    func setAdjustments(_ values: [MonitorAdjustment: DDCValue], failure: AdjustmentError? = nil) {
-        locked { $0.adjustments = values; $0.adjustmentFailure = failure }
+
+    var suspended: Bool {
+        locked { $0.suspended }
     }
-    var suspended: Bool { locked { $0.suspended } }
-    var refreshes: Int { locked { $0.refreshes } }
-    var resets: Int { locked { $0.resets } }
+
+    var refreshes: Int {
+        locked { $0.refreshes }
+    }
+
+    var resets: Int {
+        locked { $0.resets }
+    }
+
     /// Tables the agent has asked for; a display it never held has none.
-    var requestedTables: Int { locked { $0.tables.count } }
+    var requestedTables: Int {
+        locked { $0.tables.count }
+    }
+
+    func setReading(_ reading: MonitorReading, for displayID: UInt32) {
+        locked { $0.readings[displayID] = reading }
+    }
+
+    func setAdjustments(_ values: [MonitorAdjustment: DDCValue], failure: AdjustmentError? = nil) {
+        locked {
+            $0.adjustments = values
+            $0.adjustmentFailure = failure
+        }
+    }
+
     func table(_ displayID: UInt32) -> FakeTable {
         locked { state in
-            if let table = state.tables[displayID] { return table }
+            if let table = state.tables[displayID] {
+                return table
+            }
             let table = FakeTable(displayID: displayID)
             state.tables[displayID] = table
             return table
         }
     }
 
-    @MainActor func onlineDisplays() -> [DisplayInfo] { displays }
-    @MainActor func isAwake(displayID: UInt32) -> Bool { true }
-    @MainActor func transferTable(displayID: UInt32) -> any TransferTableBackend {
-        guard let journal, let display = displays.first(where: { $0.id == displayID }) else { return table(displayID) }
+    @MainActor
+    func onlineDisplays() -> [DisplayInfo] {
+        displays
+    }
+
+    @MainActor
+    func isAwake(displayID _: UInt32) -> Bool {
+        true
+    }
+
+    @MainActor
+    func transferTable(displayID: UInt32) -> any TransferTableBackend {
+        guard let journal, let display = displays.first(where: { $0.id == displayID }) else {
+            return table(displayID)
+        }
         return JournaledTransferTable(table(displayID), identity: display.identity, journal: journal)
     }
-    @MainActor func recoverLeftoverTables() -> [TableJournal.Recovery] {
-        guard let journal else { return [] }
+
+    @MainActor
+    func recoverLeftoverTables() -> [TableJournal.Recovery] {
+        guard let journal else {
+            return []
+        }
         var tables: [String: FakeTable] = [:]
-        for display in displays { tables[display.identity] = table(display.id) }
+        for display in displays {
+            tables[display.identity] = table(display.id)
+        }
         let online = tables
         return journal.recoverLeftovers(online: Array(online.keys)) { online[$0] }
     }
-    @MainActor func resetSystemColours() {
-        let tables = locked { state in state.resets += 1; return Array(state.tables.values) }
-        for table in tables { table.systemReset() }
+
+    @MainActor
+    func resetSystemColours() {
+        let tables = locked { state in
+            state.resets += 1
+            return Array(state.tables.values)
+        }
+        for table in tables {
+            table.systemReset()
+        }
     }
-    func monitorReading(displayID: UInt32) -> MonitorReading { locked { $0.readings[displayID] ?? .unreachable } }
-    func refreshMonitorControl() { locked { $0.refreshes += 1 } }
-    func readAdjustments(displayID: UInt32, identity: String) async -> [MonitorAdjustment: DDCValue] {
+
+    func monitorReading(displayID: UInt32) -> MonitorReading {
+        locked { $0.readings[displayID] ?? .unreachable }
+    }
+
+    func refreshMonitorControl() {
+        locked { $0.refreshes += 1 }
+    }
+
+    func readAdjustments(displayID _: UInt32, identity _: String) async -> [MonitorAdjustment: DDCValue] {
         locked { $0.suspended ? [:] : $0.adjustments }
     }
-    func setAdjustment(_ control: MonitorAdjustment, value: UInt16, maximum: UInt16,
-                       displayID: UInt32, identity: String) async throws -> DDCValue {
+
+    func setAdjustment(
+        _ control: MonitorAdjustment,
+        value: UInt16,
+        maximum: UInt16,
+        displayID _: UInt32,
+        identity _: String,
+    ) async throws -> DDCValue {
         try locked { state -> Result<DDCValue, AdjustmentError> in
-            if state.suspended { return .failure(.unavailable) }
-            if let failure = state.adjustmentFailure { return .failure(failure) }
+            if state.suspended {
+                return .failure(.unavailable)
+            }
+            if let failure = state.adjustmentFailure {
+                return .failure(failure)
+            }
             let value = DDCValue(current: value, maximum: maximum)
             state.adjustments[control] = value
             return .success(value)
         }.get()
     }
-    func setAdjustmentsSuspended(_ suspended: Bool) async { locked { $0.suspended = suspended } }
+
+    func setAdjustmentsSuspended(_ suspended: Bool) async {
+        locked { $0.suspended = suspended }
+    }
+
+    private func locked<T>(_ body: (inout State) -> T) -> T {
+        lock.withLock { body(&state) }
+    }
 }
 
-@MainActor private final class FakeClock: CalibrationClock {
+@MainActor
+private final class FakeClock: CalibrationClock {
     var now = Date(timeIntervalSince1970: 1_800_000_000)
-    func sleep(seconds: Double) async throws { now.addTimeInterval(seconds) }
+
+    func sleep(seconds: Double) async throws {
+        now.addTimeInterval(seconds)
+    }
 }
 
-// Every test is async: corelibs XCTest on Windows (Swift 6.1) can't call a synchronous test
-// method of a @MainActor test case.
-@MainActor final class CorrectionAgentTests: XCTestCase {
-    private let k27 = DisplayInfo(id: 2, identity: "uuid-1", name: "HAN K27", isBuiltin: false,
-                                  width: 3840, height: 2160, refreshRate: 60)
+/// Every test is async: corelibs XCTest on Windows (Swift 6.1) can't call a synchronous test
+/// method of a @MainActor test case.
+@MainActor
+final class CorrectionAgentTests: XCTestCase {
+    private let k27 = DisplayInfo(
+        id: 2,
+        identity: "uuid-1",
+        name: "HAN K27",
+        isBuiltin: false,
+        width: 3_840,
+        height: 2_160,
+        refreshRate: 60,
+    )
     private var directory: URL!
     private var platform: FakePlatform!
     private var store: CorrectionStore!
@@ -119,26 +221,6 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
-    }
-
-    private func record(gains: RGBGains = RGBGains(r: 0.99, g: 1, b: 0.86)) -> ExperimentRecord {
-        var record = ExperimentRecord(startedAt: Date(), softwareRevision: "t", configuration: .init(mode: .calibrate),
-            display: DisplayContext(identity: k27.identity, name: k27.name, displayID: k27.id, width: 3840, height: 2160,
-                                    refreshRate: 60, monitorSettings: ["contrast": 50, "preset": 5]),
-            probe: ProbeIdentity(model: "iPhone18,4", build: "t"))
-        record.gamma = 2.11; record.baselineDeltaE = 4.8; record.bestDeltaE = 0.6
-        record.bestGains = gains; record.outcome = .converged
-        return record
-    }
-
-    /// An agent with one kept correction for the K27, started.
-    private func startedAgent(holdsDisplays: Bool = true) throws -> (CorrectionAgent, FakeClock) {
-        let kept = record()
-        try store.save(StoredCorrection(record: kept, gains: kept.bestGains!))
-        let clock = FakeClock()
-        let agent = CorrectionAgent(platform: platform, store: store, clock: clock, holdsDisplays: holdsDisplays)
-        agent.start()
-        return (agent, clock)
     }
 
     func testHoldsTheStoredCorrectionWhenItsDisplayIsOnline() async throws {
@@ -167,7 +249,11 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         let writes = table.writes
         platform.displays = []
         agent.refresh()
-        XCTAssertEqual(table.writes, writes, "its table went with the display; writing it would hit whatever has the ID now")
+        XCTAssertEqual(
+            table.writes,
+            writes,
+            "its table went with the display; writing it would hit whatever has the ID now",
+        )
         XCTAssertEqual(agent.rows, [])
         XCTAssertEqual(agent.heldCount, 0)
 
@@ -257,8 +343,10 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
 
     func testRefusedHardwareSettingReportsWhatTheMonitorKept() async throws {
         let (agent, _) = try startedAgent()
-        platform.setAdjustments([.brightness: DDCValue(current: 50, maximum: 100)],
-                                failure: .notAccepted(DDCValue(current: 40, maximum: 100)))
+        platform.setAdjustments(
+            [.brightness: DDCValue(current: 50, maximum: 100)],
+            failure: .notAccepted(DDCValue(current: 40, maximum: 100)),
+        )
         await agent.loadHardwareControls(for: k27)
         XCTAssertEqual(agent.hardwareControls[k27.identity]?.values[.brightness], DDCValue(current: 50, maximum: 100))
         await agent.adjust(.brightness, to: 70, for: k27)
@@ -291,7 +379,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         let (crashed, _) = try startedAgent()
         let table = platform.table(k27.id)
         let corrected = table.table
-        _ = crashed   // no releaseAll: the process is gone
+        _ = crashed // no releaseAll: the process is gone
 
         platform.journal = TableJournal(url: journalURL)
         let restarted = CorrectionAgent(platform: platform, store: CorrectionStore(url: store.url), clock: FakeClock())
@@ -307,5 +395,39 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertEqual(platform.requestedTables, 0)
         XCTAssertEqual(agent.rows.map(\.hold), [.held], "the showcase still shows the stored correction")
         XCTAssertEqual(agent.rows.first?.verdict, .unchanged)
+    }
+
+    private func record(gains: RGBGains = RGBGains(r: 0.99, g: 1, b: 0.86)) -> ExperimentRecord {
+        var record = ExperimentRecord(
+            startedAt: Date(),
+            softwareRevision: "t",
+            configuration: .init(mode: .calibrate),
+            display: DisplayContext(
+                identity: k27.identity,
+                name: k27.name,
+                displayID: k27.id,
+                width: 3_840,
+                height: 2_160,
+                refreshRate: 60,
+                monitorSettings: ["contrast": 50, "preset": 5],
+            ),
+            probe: ProbeIdentity(model: "iPhone18,4", build: "t"),
+        )
+        record.gamma = 2.11
+        record.baselineDeltaE = 4.8
+        record.bestDeltaE = 0.6
+        record.bestGains = gains
+        record.outcome = .converged
+        return record
+    }
+
+    /// An agent with one kept correction for the K27, started.
+    private func startedAgent(holdsDisplays: Bool = true) throws -> (CorrectionAgent, FakeClock) {
+        let kept = record()
+        try store.save(StoredCorrection(record: kept, gains: kept.bestGains!))
+        let clock = FakeClock()
+        let agent = CorrectionAgent(platform: platform, store: store, clock: clock, holdsDisplays: holdsDisplays)
+        agent.start()
+        return (agent, clock)
     }
 }

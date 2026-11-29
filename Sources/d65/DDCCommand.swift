@@ -13,8 +13,9 @@ import D65Link
 import Foundation
 
 // `ddc`: probe, capabilities, gain and writability over DDC/CI.
+@MainActor
 extension D65CLI {
-    @MainActor static func runDDC(_ arguments: [String]) {
+    static func runDDC(_ arguments: [String]) {
         #if os(macOS)
         guard let subcommand = arguments.first else {
             fail("ddc expects probe, capabilities, gain or writable")
@@ -31,22 +32,42 @@ extension D65CLI {
         }
 
         func describe(_ vcp: UInt8) -> String {
-            let label = String(format: "0x%02X %@", vcp, MCCS.name(of: vcp)).padding(toLength: 34, withPad: " ", startingAt: 0)
-            guard let value = display.read(vcp) else { return label + "no reply" }
-            let time = String(format: "%4.0f ms", display.statistics.lastDuration * 1000)
+            let label = String(format: "0x%02X %@", vcp, MCCS.name(of: vcp)).padding(
+                toLength: 34,
+                withPad: " ",
+                startingAt: 0,
+            )
+            guard let value = display.read(vcp) else {
+                return label + "no reply"
+            }
+            let time = String(format: "%4.0f ms", display.statistics.lastDuration * 1_000)
             let preset = vcp == MCCS.colorPreset ? MCCS.presetName(value.current).map { "  (\($0))" } ?? "" : ""
             return label + String(format: "%5d / %-5d  ", value.current, value.maximum) + time + preset
         }
         func summary() -> String {
             let stats = display.statistics
-            return String(format: "%d exchanges, %d retries, %d failed, longest %.0f ms",
-                          stats.exchanges, stats.retries, stats.failures, stats.longestDuration * 1000)
+            return String(
+                format: "%d exchanges, %d retries, %d failed, longest %.0f ms",
+                stats.exchanges,
+                stats.retries,
+                stats.failures,
+                stats.longestDuration * 1_000,
+            )
         }
 
         switch subcommand {
         case "probe":
-            for vcp in [MCCS.luminance, MCCS.contrast, MCCS.colorPreset, DDCDisplay.redGain, DDCDisplay.greenGain,
-                        DDCDisplay.blueGain, MCCS.inputSource, MCCS.displayMode, MCCS.vcpVersion] {
+            for vcp in [
+                MCCS.luminance,
+                MCCS.contrast,
+                MCCS.colorPreset,
+                DDCDisplay.redGain,
+                DDCDisplay.greenGain,
+                DDCDisplay.blueGain,
+                MCCS.inputSource,
+                MCCS.displayMode,
+                MCCS.vcpVersion,
+            ] {
                 print(describe(vcp))
             }
             print(summary())
@@ -58,14 +79,25 @@ extension D65CLI {
                 return
             }
             print("raw: \(raw)")
-            guard let capabilities = MCCSCapabilities(raw) else { print("could not parse the string"); return }
-            print("model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  MCCS \(capabilities.mccsVersion ?? "?")")
+            guard let capabilities = MCCSCapabilities(raw) else {
+                print("could not parse the string")
+                return
+            }
+            print(
+                "model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  MCCS \(capabilities.mccsVersion ?? "?")",
+            )
             for code in capabilities.vcp.keys.sorted() {
                 let values = capabilities.values(for: code).map { list in
                     "  values " + list.map { value in
-                        code == MCCS.colorPreset ? (MCCS.presetName(value).map { String(format: "%02X=%@", value, $0) } ?? String(format: "%02X", value))
+                        code == MCCS
+                            .colorPreset ?
+                            (MCCS.presetName(value).map { String(format: "%02X=%@", value, $0) } ?? String(
+                                format: "%02X",
+                                value,
+                            ))
                             : String(format: "%02X", value)
-                    }.joined(separator: " ")
+                    }
+                    .joined(separator: " ")
                 } ?? ""
                 let caution = MCCS.disruptive.contains(code) ? "  [never written automatically]" : ""
                 print(String(format: "  0x%02X %@", code, MCCS.name(of: code)) + values + caution)
@@ -84,9 +116,13 @@ extension D65CLI {
             usleep(200_000)
             let restored = display.read(DDCDisplay.redGain)?.current
             if after == probeValue {
-                print("writable: red \(original) -> \(probeValue) accepted, restored to \(restored.map(String.init) ?? "?")")
+                print(
+                    "writable: red \(original) -> \(probeValue) accepted, restored to \(restored.map(String.init) ?? "?")",
+                )
             } else {
-                print("read-only: wrote \(probeValue), read back \(after.map(String.init) ?? "nil"); value ignored by the monitor")
+                print(
+                    "read-only: wrote \(probeValue), read back \(after.map(String.init) ?? "nil"); value ignored by the monitor",
+                )
             }
 
         case "gain":
@@ -97,7 +133,9 @@ extension D65CLI {
                 ("blue", DDCDisplay.blueGain, options["b"]),
             ]
             for (name, vcp, requested) in channels {
-                guard let requested else { continue }
+                guard let requested else {
+                    continue
+                }
                 let value = UInt16(max(0, min(100, requested.rounded())))
                 let before = display.read(vcp)?.current
                 let acknowledged = display.write(vcp, value: value)
@@ -117,32 +155,65 @@ extension D65CLI {
         #elseif os(Windows)
         let selection = parseOptions(arguments)
         let displays = WindowsDisplayDirectory.online()
-        guard let target = selection["display-id"] != nil
-                ? displays.first(where: { $0.id == selectedDisplayID(selection) })
-                : WindowsDisplayDirectory.preferred(in: displays) else { fail("no such display; see display list") }
+        guard
+            let target = selection["display-id"] != nil
+            ? displays.first(where: { $0.id == selectedDisplayID(selection) })
+            : WindowsDisplayDirectory.preferred(in: displays)
+        else {
+            fail("no such display; see display list")
+        }
         guard let monitor = WindowsMonitorControl(display: target) else {
             fail("Windows reports no DDC/CI monitor for \(target.name)")
         }
         switch arguments.first {
         case "probe":
-            for vcp in [MCCS.luminance, MCCS.contrast, MCCS.colorPreset, DDCDisplay.redGain, DDCDisplay.greenGain,
-                        DDCDisplay.blueGain, MCCS.inputSource, MCCS.displayMode, MCCS.vcpVersion] {
-                let label = String(format: "0x%02X %@", vcp, MCCS.name(of: vcp)).padding(toLength: 34, withPad: " ", startingAt: 0)
+            for vcp in [
+                MCCS.luminance,
+                MCCS.contrast,
+                MCCS.colorPreset,
+                DDCDisplay.redGain,
+                DDCDisplay.greenGain,
+                DDCDisplay.blueGain,
+                MCCS.inputSource,
+                MCCS.displayMode,
+                MCCS.vcpVersion,
+            ] {
+                let label = String(format: "0x%02X %@", vcp, MCCS.name(of: vcp)).padding(
+                    toLength: 34,
+                    withPad: " ",
+                    startingAt: 0,
+                )
                 let started = Date()
-                guard let value = monitor.read(vcp) else { print(label + "no reply"); continue }
+                guard let value = monitor.read(vcp) else {
+                    print(label + "no reply")
+                    continue
+                }
                 let preset = vcp == MCCS.colorPreset ? MCCS.presetName(value.current).map { "  (\($0))" } ?? "" : ""
-                print(label + String(format: "%5d / %-5d  %4.0f ms", value.current, value.maximum,
-                                     Date().timeIntervalSince(started) * 1000) + preset)
+                print(label + String(
+                    format: "%5d / %-5d  %4.0f ms",
+                    value.current,
+                    value.maximum,
+                    Date().timeIntervalSince(started) * 1_000,
+                ) + preset)
             }
+
         case "capabilities":
-            guard let raw = monitor.readCapabilitiesString() else { fail("no capabilities string") }
+            guard let raw = monitor.readCapabilitiesString() else {
+                fail("no capabilities string")
+            }
             print("raw: \(raw)")
-            guard let capabilities = MCCSCapabilities(raw) else { print("could not parse the string"); return }
-            print("model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  MCCS \(capabilities.mccsVersion ?? "?")")
+            guard let capabilities = MCCSCapabilities(raw) else {
+                print("could not parse the string")
+                return
+            }
+            print(
+                "model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  MCCS \(capabilities.mccsVersion ?? "?")",
+            )
             for code in capabilities.vcp.keys.sorted() {
                 let caution = MCCS.disruptive.contains(code) ? "  [never written automatically]" : ""
                 print(String(format: "  0x%02X %@", code, MCCS.name(of: code)) + caution)
             }
+
         default:
             fail("on Windows, ddc supports probe and capabilities")
         }

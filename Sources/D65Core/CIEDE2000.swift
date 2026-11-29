@@ -13,8 +13,8 @@ public struct Lab: Codable, Hashable, Sendable {
     }
 
     public init(xyz: XYZ, white: XYZ = Chromaticity.d65.xyz()) {
-        let epsilon = 216.0 / 24389.0
-        let kappa = 24389.0 / 27.0
+        let epsilon = 216.0 / 24_389.0
+        let kappa = 24_389.0 / 27.0
 
         func f(_ t: Double) -> Double {
             t > epsilon ? cbrt(t) : (kappa * t + 16) / 116
@@ -24,9 +24,9 @@ public struct Lab: Codable, Hashable, Sendable {
         let fy = f(xyz.y / white.y)
         let fz = f(xyz.z / white.z)
 
-        self.l = 116 * fy - 16
-        self.a = 500 * (fx - fy)
-        self.b = 200 * (fy - fz)
+        l = 116 * fy - 16
+        a = 500 * (fx - fy)
+        b = 200 * (fy - fz)
     }
 }
 
@@ -52,9 +52,13 @@ public enum ColorDifference {
         let c2p = (a2p * a2p + b2 * b2).squareRoot()
 
         func hueDegrees(_ b: Double, _ ap: Double) -> Double {
-            guard b != 0 || ap != 0 else { return 0 }
+            guard b != 0 || ap != 0 else {
+                return 0
+            }
             var h = atan2(b, ap) * 180 / .pi
-            if h < 0 { h += 360 }
+            if h < 0 {
+                h += 360
+            }
             return h
         }
 
@@ -69,23 +73,26 @@ public enum ColorDifference {
             deltahp = 0
         } else {
             deltahp = h2p - h1p
-            if deltahp > 180 { deltahp -= 360 }
-            if deltahp < -180 { deltahp += 360 }
+            if deltahp > 180 {
+                deltahp -= 360
+            }
+            if deltahp < -180 {
+                deltahp += 360
+            }
         }
         let deltaHp = 2 * (c1p * c2p).squareRoot() * sin(deltahp * .pi / 360)
 
         let lBarP = (l1 + l2) / 2
         let cBarP = (c1p + c2p) / 2
 
-        var hBarP: Double
-        if c1p * c2p == 0 {
-            hBarP = h1p + h2p
+        var hBarP: Double = if c1p * c2p == 0 {
+            h1p + h2p
         } else if abs(h1p - h2p) <= 180 {
-            hBarP = (h1p + h2p) / 2
+            (h1p + h2p) / 2
         } else if h1p + h2p < 360 {
-            hBarP = (h1p + h2p + 360) / 2
+            (h1p + h2p + 360) / 2
         } else {
-            hBarP = (h1p + h2p - 360) / 2
+            (h1p + h2p - 360) / 2
         }
 
         let t = 1

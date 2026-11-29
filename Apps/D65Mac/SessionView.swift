@@ -7,6 +7,7 @@ import SwiftUI
 
 struct SessionView: View {
     @ObservedObject var model: SessionModel
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -39,45 +40,67 @@ struct SessionView: View {
 
     @ViewBuilder private var content: some View {
         switch model.step {
-        case .prepare: PrepareStep(model: model)
-        case .connect: ConnectStep(model: model)
-        case .place: PlaceStep(model: model)
-        case .measure: MeasureStep(model: model)
-        case .review: ReviewStep(model: model)
+        case .prepare:
+            PrepareStep(model: model)
+
+        case .connect:
+            ConnectStep(model: model)
+
+        case .place:
+            PlaceStep(model: model)
+
+        case .measure:
+            MeasureStep(model: model)
+
+        case .review:
+            ReviewStep(model: model)
         }
     }
 
-    @ViewBuilder private var footer: some View {
+    private var footer: some View {
         HStack(spacing: 8) {
             switch model.step {
             case .prepare:
                 Hint("Built-in displays are listed but not suggested")
                 Button("Cancel") { model.close() }.keyboardShortcut(.cancelAction)
                 Button("Continue") { model.continueFromPrepare() }
-                    .keyboardShortcut(.defaultAction).disabled(model.selected == nil || model.whiteTarget == nil)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.selected == nil || model.whiteTarget == nil)
+
             case .connect:
                 Hint("Connects on its own when the app opens")
                 Button("Back") { model.back() }.keyboardShortcut(.cancelAction)
+
             case .place:
-                Hint(model.placement.alignment?.blocksColourSampling == true ? "Finish depth alignment on the iPhone" : "Return starts now · Esc goes back")
+                Hint(model.placement.alignment?
+                    .blocksColourSampling == true ? "Finish depth alignment on the iPhone" :
+                    "Return starts now · Esc goes back")
                 Button("Back") { model.back() }.keyboardShortcut(.cancelAction)
-                Button("Start Now") { model.startNow() }.keyboardShortcut(.defaultAction)
+                Button("Start Now") { model.startNow() }
+                    .keyboardShortcut(.defaultAction)
                     .disabled(model.placement.alignment?.blocksColourSampling == true)
+
             case .measure:
                 Hint("Esc cancels and restores the display")
                 Button("Cancel") { model.back() }.keyboardShortcut(.cancelAction)
+
             case .review:
                 if model.summary?.tone == .critical {
                     Spacer()
-                    Button("Reset Display Colours") { model.agent.resetDisplayColours(); model.discard() }
-                        .keyboardShortcut(.defaultAction)
+                    Button("Reset Display Colours") {
+                        model.agent.resetDisplayColours()
+                        model.discard()
+                    }
+                    .keyboardShortcut(.defaultAction)
                 } else if model.summary?.canKeep == true {
                     Hint("Hold Space to see the original")
                     Button("Discard") { model.discard() }.keyboardShortcut(.cancelAction)
                     Button("Keep Correction") { model.keep() }.keyboardShortcut(.defaultAction)
                 } else {
                     Spacer()
-                    if model.summary?.canRetry == true { Button("Try Again") { model.tryAgain() } }
+                    if model.summary?.canRetry == true {
+                        Button("Try Again") { model.tryAgain() }
+                    }
                     Button("Done") { model.discard() }.keyboardShortcut(.defaultAction)
                 }
             }
@@ -90,12 +113,15 @@ struct SessionView: View {
 
 private struct PrepareStep: View {
     @ObservedObject var model: SessionModel
+
     var body: some View {
         Text("Calibrate a display").font(.title2.weight(.semibold))
         Picker("Display", selection: $model.selectedID) {
             ForEach(model.displays) { display in
-                Text("\(display.name) — \(display.width) × \(display.height) · \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? " · built-in" : "")")
-                    .tag(Optional(display.id))
+                Text(
+                    "\(display.name) — \(display.width) × \(display.height) · \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? " · built-in" : "")",
+                )
+                .tag(Optional(display.id))
             }
         }
         .onChange(of: model.selectedID) { model.readMonitorSettings() }
@@ -104,13 +130,21 @@ private struct PrepareStep: View {
                 Text("Monitor controls").foregroundStyle(.secondary)
                 Text(model.flow.monitorSettingsText)
             }
-            GridRow { Text("Takes").foregroundStyle(.secondary); Text("About 40 seconds") }
+            GridRow {
+                Text("Takes").foregroundStyle(.secondary)
+                Text("About 40 seconds")
+            }
         }
-        .font(.callout).monospacedDigit()
+        .font(.callout)
+        .monospacedDigit()
         VStack(alignment: .leading, spacing: 8) {
             Guide("Dim the room. Strong ambient light makes the blue patch unmeasurable.")
-            Guide("Leave contrast and the picture preset as they are. D65 records them, and changing either later makes the correction stale.")
-            Guide("You’ll press the iPhone face-down against the screen, inside an outline. Its own screen goes dark while it measures.")
+            Guide(
+                "Leave contrast and the picture preset as they are. D65 records them, and changing either later makes the correction stale.",
+            )
+            Guide(
+                "You’ll press the iPhone face-down against the screen, inside an outline. Its own screen goes dark while it measures.",
+            )
         }
         VStack(alignment: .leading, spacing: 6) {
             Picker("Colour difference", selection: $model.metric) {
@@ -120,7 +154,9 @@ private struct PrepareStep: View {
             .pickerStyle(.segmented)
             .fixedSize()
             Text(model.flow.metricExplanation)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         WhiteTargetSection(model: model)
         Toggle("Measure only, without correcting", isOn: $model.measureOnly)
@@ -129,11 +165,15 @@ private struct PrepareStep: View {
 
 private struct ConnectStep: View {
     @ObservedObject var model: SessionModel
+
     var body: some View {
         Text("Open D65 Probe on your iPhone").font(.title2.weight(.semibold))
         Text("Your Mac is advertising on the local network as “D65”. The iPhone connects as soon as the app is open.")
             .foregroundStyle(.secondary)
-        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Waiting for the probe…") }
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Waiting for the probe…")
+        }
         TimelineView(.periodic(from: .now, by: 1)) { context in
             if let since = model.waitingSince, context.date.timeIntervalSince(since) > 15 {
                 VStack(alignment: .leading, spacing: 8) {
@@ -141,7 +181,9 @@ private struct ConnectStep: View {
                     Guide("D65 Probe is open and in the foreground.")
                     Guide("Both devices are on the same Wi-Fi network.")
                     Guide("Settings → Privacy & Security → Local Network allows D65 Probe.")
-                    Guide("If the app won’t open, its 7-day development signature has expired. Run it again from Xcode.")
+                    Guide(
+                        "If the app won’t open, its 7-day development signature has expired. Run it again from Xcode.",
+                    )
                 }
                 .card()
             }
@@ -151,25 +193,38 @@ private struct ConnectStep: View {
 
 private struct PlaceStep: View {
     @ObservedObject var model: SessionModel
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var placementText: String {
+        model.flow.placementText
+    }
+
     var body: some View {
         Text("Place the phone on the outline").font(.title2.weight(.semibold))
-        Text("Press the front of the iPhone flat against \(model.selected?.name ?? "the display"), inside the outline, top edge up. Measuring starts when the readings settle.")
-            .foregroundStyle(.secondary)
+        Text(
+            "Press the front of the iPhone flat against \(model.selected?.name ?? "the display"), inside the outline, top edge up. Measuring starts when the readings settle.",
+        )
+        .foregroundStyle(.secondary)
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-            GridRow { Text("Probe").foregroundStyle(.secondary); Text(model.probe.map { "\($0.model) · \($0.build)" } ?? "–") }
+            GridRow {
+                Text("Probe").foregroundStyle(.secondary)
+                Text(model.probe.map { "\($0.model) · \($0.build)" } ?? "–")
+            }
             GridRow {
                 Text("Reading").foregroundStyle(.secondary)
                 Text(model.placement.luminance.map { String(format: "Y %.1f", $0) } ?? "No reading yet")
             }
         }
-        .font(.callout).monospacedDigit()
+        .font(.callout)
+        .monospacedDigit()
         if let alignment = model.placement.alignment {
             Text(alignment.summary).font(.callout.monospacedDigit())
             Text(alignment.blocksColourSampling
                 ? "Depth alignment is advisory. Finish it on the iPhone before measuring."
                 : "Depth camera off; finish placement by contact.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 6) {
             ProgressView(value: model.placement.steadyFraction)
@@ -179,20 +234,31 @@ private struct PlaceStep: View {
         }
         .accessibilityElement(children: .combine)
     }
-    private var placementText: String { model.flow.placementText }
 }
 
 private struct MeasureStep: View {
     @ObservedObject var model: SessionModel
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var title: String {
+        model.flow.measureTitle
+    }
+
     var body: some View {
-        Text(title).font(.title2.weight(.semibold)).monospacedDigit()
+        Text(title)
+            .font(.title2.weight(.semibold))
+            .monospacedDigit()
             .contentTransition(.numericText())
             .animation(Motion.change(reduceMotion), value: title)
         PatchStrip(current: model.patchIndex).animation(Motion.change(reduceMotion), value: model.patchIndex)
         if !model.passes.isEmpty || model.verifyingPass != nil {
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 4) {
-                GridRow { Text("Pass"); Text("White"); Text(model.metric.label) }.foregroundStyle(.secondary)
+                GridRow {
+                    Text("Pass")
+                    Text("White")
+                    Text(model.metric.label)
+                }.foregroundStyle(.secondary)
                 ForEach(model.passes, id: \.number) { pass in
                     GridRow {
                         Text("\(pass.number)")
@@ -201,24 +267,34 @@ private struct MeasureStep: View {
                     }
                 }
                 if let pass = model.verifyingPass {
-                    GridRow { Text("\(pass)"); HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("measuring white…") }; Text("") }
+                    GridRow {
+                        Text("\(pass)")
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.mini)
+                            Text("measuring white…")
+                        }
+                        Text("")
+                    }
                 }
             }
-            .font(.callout).monospacedDigit()
+            .font(.callout)
+            .monospacedDigit()
             .card()
         }
         Text(model.flow.measureFootnote)
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout)
+            .foregroundStyle(.secondary)
     }
-    private var title: String { model.flow.measureTitle }
 }
 
 private struct ReviewStep: View {
     @ObservedObject var model: SessionModel
+
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The trajectory draws and the ΔE counts down together, once, when Review appears.
     @State private var reveal = 0.0
+
     var body: some View {
         if let summary = model.summary, let record = model.record {
             Banner(tone: summary.toneKind, title: summary.title, detail: model.flow.reviewDetail ?? summary.detail)
@@ -231,45 +307,94 @@ private struct ReviewStep: View {
                     ChromaticityPlot(points: trajectory, metric: record.configuration.metric, reveal: reveal)
                         .frame(width: 220, height: 220)
                         .onAppear {
-                            guard !reduceMotion else { reveal = 1; return }
+                            guard !reduceMotion else {
+                                reveal = 1
+                                return
+                            }
                             // One 700 ms ease per pass, so each measured step reads as its own move.
-                            withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.7 * Double(max(trajectory.count - 1, 1)))) { reveal = 1 }
+                            withAnimation(.timingCurve(
+                                0.32,
+                                0.72,
+                                0,
+                                1,
+                                duration: 0.7 * Double(max(trajectory.count - 1, 1)),
+                            )) { reveal = 1 }
                         }
                     VStack(alignment: .leading, spacing: 8) {
-                        if let before = record.baselineDeltaE, let best = record.bestDeltaE, record.bestGains?.isIdentity == false {
-                            CountingFigure(label: "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")",
-                                           before: before, after: before + (best - before) * reveal)
+                        if
+                            let before = record.baselineDeltaE, let best = record.bestDeltaE,
+                            record.bestGains?.isIdentity == false
+                        {
+                            CountingFigure(
+                                label: "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")",
+                                before: before,
+                                after: before + (best - before) * reveal,
+                            )
                         } else {
-                            Figure(label: "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")",
-                                   before: Format.deltaE(record.baselineDeltaE),
-                                   after: record.bestGains?.isIdentity == false ? Format.deltaE(record.bestDeltaE) : nil)
+                            Figure(
+                                label: "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")",
+                                before: Format.deltaE(record.baselineDeltaE),
+                                after: record.bestGains?.isIdentity == false ? Format.deltaE(record.bestDeltaE) : nil,
+                            )
                         }
-                        Figure(label: "White (approx.)", before: Format.cct(trajectory.first?.correlatedColorTemperature()),
-                               after: trajectory.count > 1 ? Format.cct(bestChromaticity(record)?.correlatedColorTemperature()) : nil)
+                        Figure(
+                            label: "White (approx.)",
+                            before: Format.cct(trajectory.first?.correlatedColorTemperature()),
+                            after: trajectory.count > 1 ? Format
+                                .cct(bestChromaticity(record)?.correlatedColorTemperature()) : nil,
+                        )
                         if let gains = record.bestGains, !gains.isIdentity {
-                            Figure(label: "Brightness", before: nil,
-                                   after: String(format: "%+.0f %%", (gains.luminanceScale - 1) * 100))
+                            Figure(
+                                label: "Brightness",
+                                before: nil,
+                                after: String(format: "%+.0f %%", (gains.luminanceScale - 1) * 100),
+                            )
                         }
-                        Text("Measured in this session with the phone in place. Absolute kelvin from this sensor is approximate.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            "Measured in this session with the phone in place. Absolute kelvin from this sensor is approximate.",
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                 }
             }
-            if let suggestion = summary.suggestion { Guide(suggestion) }
+            if let suggestion = summary.suggestion {
+                Guide(suggestion)
+            }
             DisclosureGroup("Details") {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 3) {
                     if let gains = record.bestGains {
-                        GridRow { Text("Gains").foregroundStyle(.secondary); Text(String(format: "R %.3f  G %.3f  B %.3f", gains.r, gains.g, gains.b)) }
+                        GridRow {
+                            Text("Gains").foregroundStyle(.secondary)
+                            Text(String(format: "R %.3f  G %.3f  B %.3f", gains.r, gains.g, gains.b))
+                        }
                     }
-                    GridRow { Text("Gamma (fitted)").foregroundStyle(.secondary); Text(String(format: "%.2f", record.gamma)) }
-                    GridRow { Text("Outcome").foregroundStyle(.secondary); Text("\(record.outcome.rawValue) — \(record.terminationReason)") }
-                    GridRow { Text("Metric").foregroundStyle(.secondary); Text(record.whiteErrorMetric) }
-                    GridRow { Text("Observer").foregroundStyle(.secondary); Text((record.observer ?? .cie1931TwoDegree).rawValue) }
+                    GridRow {
+                        Text("Gamma (fitted)").foregroundStyle(.secondary)
+                        Text(String(format: "%.2f", record.gamma))
+                    }
+                    GridRow {
+                        Text("Outcome").foregroundStyle(.secondary)
+                        Text("\(record.outcome.rawValue) — \(record.terminationReason)")
+                    }
+                    GridRow {
+                        Text("Metric").foregroundStyle(.secondary)
+                        Text(record.whiteErrorMetric)
+                    }
+                    GridRow {
+                        Text("Observer").foregroundStyle(.secondary)
+                        Text((record.observer ?? .cie1931TwoDegree).rawValue)
+                    }
                     if let viewer = record.viewerObserver, let target = record.whiteTarget {
                         GridRow {
                             Text("Target").foregroundStyle(.secondary)
-                            Text(String(format: "D65 for %@ = x %.5f y %.5f measured (%@)", viewer.rawValue, target.x, target.y,
-                                        record.primarySpectraSource ?? "spectra"))
+                            Text(String(
+                                format: "D65 for %@ = x %.5f y %.5f measured (%@)",
+                                viewer.rawValue,
+                                target.x,
+                                target.y,
+                                record.primarySpectraSource ?? "spectra",
+                            ))
                         }
                     }
                     ForEach(record.metricReports ?? [], id: \.metric) { report in
@@ -281,23 +406,35 @@ private struct ReviewStep: View {
                     GridRow {
                         Text("Record").foregroundStyle(.secondary)
                         Button(record.id.uuidString.prefix(8) + "….json") {
-                            NSWorkspace.shared.activateFileViewerSelecting([model.agent.recordDirectory.appendingPathComponent(record.id.uuidString + ".json")])
+                            NSWorkspace.shared
+                                .activateFileViewerSelecting([model.agent
+                                        .recordDirectory
+                                        .appendingPathComponent(record.id.uuidString + ".json")])
                         }.buttonStyle(.link)
                     }
                 }
-                .font(.caption).monospacedDigit().textSelection(.enabled).padding(.top, 4)
+                .font(.caption)
+                .monospacedDigit()
+                .textSelection(.enabled)
+                .padding(.top, 4)
             }
             .font(.callout)
-            Color.clear.frame(height: 0)
-                .focusable().focused($focused).focusEffectDisabled()
+            Color.clear
+                .frame(height: 0)
+                .focusable()
+                .focused($focused)
+                .focusEffectDisabled()
                 .onAppear { focused = summary.canKeep }
                 .onKeyPress(.space, phases: [.down, .up]) { press in
-                    guard summary.canKeep else { return .ignored }
+                    guard summary.canKeep else {
+                        return .ignored
+                    }
                     model.comparing = press.phase == .down
                     return .handled
                 }
         }
     }
+
     private func bestChromaticity(_ record: ExperimentRecord) -> Chromaticity? {
         record.passes.min { $0.deltaE < $1.deltaE }?.measured.chromaticity
     }
@@ -306,6 +443,7 @@ private struct ReviewStep: View {
 /// Who should see D65, and the display spectra that make a non-1931 viewer possible.
 private struct WhiteTargetSection: View {
     @ObservedObject var model: SessionModel
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("White target", selection: $model.viewer) {
@@ -316,24 +454,38 @@ private struct WhiteTargetSection: View {
             .fixedSize()
             HStack(spacing: 8) {
                 if let spectra = model.spectra {
-                    Text("Primary spectra: \(spectra.source) · \(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound)) nm")
+                    Text(
+                        "Primary spectra: \(spectra.source) · \(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound)) nm",
+                    )
                     Button("Remove") { model.removeSpectra() }.buttonStyle(.link)
                 } else {
                     Text("No primary spectra for this display")
                 }
                 Button("Import…") { pickFile() }
             }
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout)
+            .foregroundStyle(.secondary)
             if let error = model.spectraError {
                 Text(error).font(.caption).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
             } else if model.viewer != .cie1931TwoDegree {
                 if let target = model.whiteTarget {
-                    Text(String(format: "On this display, D65 for %@ is x %.4f y %.4f to the iPhone’s CIE 1931 sensor, ΔE00 %.1f from standard D65.",
-                                model.viewer.rawValue, target.x, target.y, CalibrationEngine.whiteError(target.xyz())))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(String(
+                        format: "On this display, D65 for %@ is x %.4f y %.4f to the iPhone’s CIE 1931 sensor, ΔE00 %.1f from standard D65.",
+                        model.viewer.rawValue,
+                        target.x,
+                        target.y,
+                        CalibrationEngine.whiteError(target.xyz()),
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Import the display’s primary spectra (CSV of wavelength, red, green, blue from a spectroradiometer) to use this target.")
-                        .font(.caption).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Import the display’s primary spectra (CSV of wavelength, red, green, blue from a spectroradiometer) to use this target.",
+                    )
+                    .font(.caption)
+                    .foregroundStyle(Theme.warn)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -343,7 +495,9 @@ private struct WhiteTargetSection: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
         panel.message = "Choose a CSV of wavelength, red, green, blue measured on full-drive primary patches."
-        if panel.runModal() == .OK, let url = panel.url { model.importSpectra(from: url) }
+        if panel.runModal() == .OK, let url = panel.url {
+            model.importSpectra(from: url)
+        }
     }
 }
 
@@ -351,24 +505,39 @@ private struct WhiteTargetSection: View {
 
 private struct StepBar: View {
     let current: SessionModel.Step
+
     var body: some View {
         HStack(spacing: 14) {
             ForEach(SessionModel.Step.allCases, id: \.rawValue) { step in
                 HStack(spacing: 5) {
                     ZStack {
-                        Circle().fill(step.rawValue <= current.rawValue ? Color.primary.opacity(step == current ? 1 : 0.45) : .clear)
+                        Circle()
+                            .fill(step.rawValue <= current.rawValue ? Color.primary
+                                .opacity(step == current ? 1 : 0.45) : .clear)
                         Circle().strokeBorder(step.rawValue <= current.rawValue ? Color.clear : Theme.rule)
-                        if step.rawValue < current.rawValue { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.surface) }
-                        else { Text("\(step.rawValue + 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(step == current ? Theme.surface : .secondary) }
+                        if step.rawValue < current.rawValue {
+                            Image(systemName: "checkmark")
+                                .font(.system(
+                                    size: 8,
+                                    weight: .bold,
+                                ))
+                                .foregroundStyle(Theme.surface)
+                        } else {
+                            Text("\(step.rawValue + 1)")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(step == current ? Theme.surface : .secondary)
+                        }
                     }
                     .frame(width: 16, height: 16)
-                    Text(step.title).font(.caption.weight(step == current ? .semibold : .regular))
+                    Text(step.title)
+                        .font(.caption.weight(step == current ? .semibold : .regular))
                         .foregroundStyle(step == current ? .primary : .secondary)
                 }
             }
             Spacer()
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(current.rawValue + 1) of 5, \(current.title)")
     }
@@ -376,14 +545,18 @@ private struct StepBar: View {
 
 struct PatchStrip: View {
     let current: Int
+
     var body: some View {
         HStack(spacing: 4) {
             ForEach(Array(CalibrationPatch.sequence.enumerated()), id: \.offset) { index, patch in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(index < current ? Color(.sRGB, red: patch.red, green: patch.green, blue: patch.blue) : Color.clear)
+                    .fill(index < current ? Color(.sRGB, red: patch.red, green: patch.green, blue: patch.blue) : Color
+                        .clear)
                     .scaleEffect(index < current ? 1 : 0.82)
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(index == current ? Color.primary : Theme.rule,
-                                                                            lineWidth: index == current ? 2 : 1))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(
+                        index == current ? Color.primary : Theme.rule,
+                        lineWidth: index == current ? 2 : 1,
+                    ))
                     .aspectRatio(1, contentMode: .fit)
                     .help(patch.name)
             }
@@ -395,28 +568,41 @@ struct PatchStrip: View {
 struct Banner: View {
     let tone: ToneKind
     let title: String
-    var detail: String? = nil
+    var detail: String?
+
+    private var icon: String {
+        switch tone {
+        case .success:
+            "checkmark.circle.fill"
+
+        case .partial:
+            "circle.lefthalf.filled"
+
+        case .info:
+            "info.circle.fill"
+
+        case .warning:
+            "exclamationmark.triangle.fill"
+
+        case .critical:
+            "exclamationmark.octagon.fill"
+        }
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: icon).foregroundStyle(Theme.tone(tone))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundStyle(Theme.tone(tone))
-                if let detail { Text(detail).font(.callout).fixedSize(horizontal: false, vertical: true) }
+                if let detail {
+                    Text(detail).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(10)
         .background(Theme.tone(tone).opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-    }
-    private var icon: String {
-        switch tone {
-        case .success: "checkmark.circle.fill"
-        case .partial: "circle.lefthalf.filled"
-        case .info: "info.circle.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .critical: "exclamationmark.octagon.fill"
-        }
     }
 }
 
@@ -425,6 +611,7 @@ private struct CountingFigure: View {
     let label: String
     let before: Double
     let after: Double
+
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption).foregroundStyle(.secondary)
@@ -432,7 +619,8 @@ private struct CountingFigure: View {
                 Text(Format.deltaE(before) + " →").foregroundStyle(.secondary)
                 CountingText(value: after)
             }
-            .font(.title3.weight(.semibold)).monospacedDigit()
+            .font(.title3.weight(.semibold))
+            .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -443,14 +631,20 @@ private struct Figure: View {
     let label: String
     let before: String?
     let after: String?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 4) {
-                if let before { Text(after == nil ? before : before + " →").foregroundStyle(after == nil ? .primary : .secondary) }
-                if let after { Text(after) }
+                if let before {
+                    Text(after == nil ? before : before + " →").foregroundStyle(after == nil ? .primary : .secondary)
+                }
+                if let after {
+                    Text(after)
+                }
             }
-            .font(.title3.weight(.semibold)).monospacedDigit()
+            .font(.title3.weight(.semibold))
+            .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -459,29 +653,49 @@ private struct Figure: View {
 
 struct Guide: View {
     let text: String
-    init(_ text: String) { self.text = text }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(.secondary).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
+
+    init(_ text: String) {
+        self.text = text
+    }
 }
 
 private struct Hint: View {
     let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary); Spacer() }
+
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+        Spacer()
+    }
+
+    init(_ text: String) {
+        self.text = text
+    }
 }
 
 extension SessionSummary {
     var toneKind: ToneKind {
         switch tone {
-        case .success: .success
-        case .partial: .partial
-        case .info: .info
-        case .warning: .warning
-        case .critical: .critical
+        case .success:
+            .success
+
+        case .partial:
+            .partial
+
+        case .info:
+            .info
+
+        case .warning:
+            .warning
+
+        case .critical:
+            .critical
         }
     }
 }

@@ -16,18 +16,25 @@ public protocol DDCTransport: Sendable {
 
 /// Clock and sleep for the protocol's mandatory pauses, injectable so tests do not wait.
 public struct DDCTiming: Sendable {
+    public static let system = DDCTiming(
+        sleep: { Thread.sleep(forTimeInterval: max(0, $0)) },
+        now: { ProcessInfo.processInfo.systemUptime },
+    )
+
     public var sleep: @Sendable (TimeInterval) -> Void
     public var now: @Sendable () -> TimeInterval
     /// MCCS asks the host to leave about 50 ms between one exchange's end and the next message.
     public var minimumInterval: TimeInterval
 
-    public init(sleep: @escaping @Sendable (TimeInterval) -> Void, now: @escaping @Sendable () -> TimeInterval,
-                minimumInterval: TimeInterval = 0.05) {
-        self.sleep = sleep; self.now = now; self.minimumInterval = minimumInterval
+    public init(
+        sleep: @escaping @Sendable (TimeInterval) -> Void,
+        now: @escaping @Sendable () -> TimeInterval,
+        minimumInterval: TimeInterval = 0.05,
+    ) {
+        self.sleep = sleep
+        self.now = now
+        self.minimumInterval = minimumInterval
     }
-
-    public static let system = DDCTiming(sleep: { Thread.sleep(forTimeInterval: max(0, $0)) },
-                                         now: { ProcessInfo.processInfo.systemUptime })
 }
 
 /// Per-endpoint counters, so poll cost and bus health can be measured instead of guessed.
@@ -51,7 +58,7 @@ public final class DDCDisplay: @unchecked Sendable {
     public static let blueGain: UInt8 = 0x1A
     public static let inputSource: UInt8 = MCCS.inputSource
 
-    private static let displayAddress: UInt8 = 0x6E   // 0x37 << 1
+    private static let displayAddress: UInt8 = 0x6E // 0x37 << 1
     private static let hostAddress: UInt8 = 0x51
     private static let replyChecksumSeed: UInt8 = 0x50
 
@@ -62,17 +69,47 @@ public final class DDCDisplay: @unchecked Sendable {
     private var stats = DDCStatistics()
     private var cachedCapabilities: MCCSCapabilities??
 
-    public init(transport: any DDCTransport, timing: DDCTiming = .system) {
-        self.transport = transport; self.timing = timing
+    public var statistics: DDCStatistics {
+        lock.withLock { stats }
     }
 
-    public var statistics: DDCStatistics { lock.withLock { stats } }
+    public init(transport: any DDCTransport, timing: DDCTiming = .system) {
+        self.transport = transport
+        self.timing = timing
+    }
+
+    private static func capabilitiesData(_ reply: [UInt8], offset: UInt16) -> [UInt8]? {
+        let length = Int(reply[1] & 0x7F)
+        guard
+            reply[2] == 0xE3, length >= 3,
+            UInt16(reply[3]) << 8 | UInt16(reply[4]) == offset
+        else {
+            return nil
+        }
+        return Array(reply[5 ..< (2 + length)])
+    }
+
+    /// A reply is `0x6E, 0x80|length, payload…, checksum`, checksummed from the 0x50 seed.
+    private static func validated(_ reply: [UInt8]) -> [UInt8]? {
+        guard reply.count >= 3, reply[0] == displayAddress, reply[1] & 0x80 != 0 else {
+            return nil
+        }
+        let end = 2 + Int(reply[1] & 0x7F)
+        guard end < reply.count, reply[0 ..< end].reduce(replyChecksumSeed, ^) == reply[end] else {
+            return nil
+        }
+        return Array(reply[...end])
+    }
 
     // MARK: Commands
 
     public func read(_ vcp: UInt8) -> DDCValue? {
-        guard let reply = exchange([0x01, vcp], replyCount: 11, seed: Self.displayAddress),
-              reply.count >= 11, reply[1] == 0x88, reply[2] == 0x02, reply[3] == 0, reply[4] == vcp else { return nil }
+        guard
+            let reply = exchange([0x01, vcp], replyCount: 11, seed: Self.displayAddress),
+            reply.count >= 11, reply[1] == 0x88, reply[2] == 0x02, reply[3] == 0, reply[4] == vcp
+        else {
+            return nil
+        }
         let maximum = UInt16(reply[6]) * 256 + UInt16(reply[7])
         let current = UInt16(reply[8]) * 256 + UInt16(reply[9])
         return DDCValue(current: current, maximum: maximum)
@@ -82,21 +119,26 @@ public final class DDCDisplay: @unchecked Sendable {
     /// I2C write but ignore the value; only a sensor measurement establishes the effect.
     @discardableResult
     public func write(_ vcp: UInt8, value: UInt16) -> Bool {
-        exchange([0x03, vcp, UInt8(value >> 8), UInt8(value & 255)], replyCount: nil,
-                 seed: Self.displayAddress ^ Self.hostAddress) != nil
+        exchange(
+            [0x03, vcp, UInt8(value >> 8), UInt8(value & 255)],
+            replyCount: nil,
+            seed: Self.displayAddress ^ Self.hostAddress,
+        ) != nil
     }
 
     /// The MCCS capabilities string, read once in 32-byte chunks and cached for this endpoint.
     /// Nil when the monitor does not answer the request or the string does not parse.
     public func capabilities() -> MCCSCapabilities? {
-        if let cached = lock.withLock({ cachedCapabilities }) { return cached }
+        if let cached = lock.withLock({ cachedCapabilities }) {
+            return cached
+        }
         let parsed = readCapabilitiesString().flatMap(MCCSCapabilities.init)
         lock.withLock { cachedCapabilities = .some(parsed) }
         return parsed
     }
 
     /// Raw capabilities string, without caching. Exposed for diagnostics.
-    public func readCapabilitiesString(maximumLength: Int = 4096) -> String? {
+    public func readCapabilitiesString(maximumLength: Int = 4_096) -> String? {
         var bytes: [UInt8] = []
         // The spec checksums the request with the host address; the Get VCP quirk is tried as a fallback.
         var seeds: [UInt8] = [Self.displayAddress ^ Self.hostAddress, Self.displayAddress]
@@ -104,26 +146,27 @@ public final class DDCDisplay: @unchecked Sendable {
             let offset = UInt16(bytes.count)
             var chunk: [UInt8]?
             for seed in seeds {
-                if let reply = exchange([0xF3, UInt8(offset >> 8), UInt8(offset & 255)], replyCount: 38, seed: seed),
-                   let data = Self.capabilitiesData(reply, offset: offset) {
+                if
+                    let reply = exchange([0xF3, UInt8(offset >> 8), UInt8(offset & 255)], replyCount: 38, seed: seed),
+                    let data = Self.capabilitiesData(reply, offset: offset)
+                {
                     chunk = data
                     seeds = [seed]
                     break
                 }
             }
-            guard let chunk else { return nil }
-            if chunk.isEmpty { break }
+            guard let chunk else {
+                return nil
+            }
+            if chunk.isEmpty {
+                break
+            }
             bytes += chunk
         }
-        guard !bytes.isEmpty else { return nil }
+        guard !bytes.isEmpty else {
+            return nil
+        }
         return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-    }
-
-    private static func capabilitiesData(_ reply: [UInt8], offset: UInt16) -> [UInt8]? {
-        let length = Int(reply[1] & 0x7F)
-        guard reply[2] == 0xE3, length >= 3,
-              UInt16(reply[3]) << 8 | UInt16(reply[4]) == offset else { return nil }
-        return Array(reply[5..<(2 + length)])
     }
 
     // MARK: Exchange
@@ -135,7 +178,9 @@ public final class DDCDisplay: @unchecked Sendable {
         defer { lock.unlock() }
         if let last = lastExchangeEnded {
             let wait = timing.minimumInterval - (timing.now() - last)
-            if wait > 0 { timing.sleep(wait) }
+            if wait > 0 {
+                timing.sleep(wait)
+            }
         }
         let started = timing.now()
         var packet: [UInt8] = [0x80 | UInt8(payload.count)] + payload
@@ -143,10 +188,10 @@ public final class DDCDisplay: @unchecked Sendable {
 
         var result: [UInt8]?
         var attempts = 0
-        for _ in 0..<4 {
+        for _ in 0 ..< 4 {
             attempts += 1
             var written = false
-            for _ in 0..<2 {
+            for _ in 0 ..< 2 {
                 timing.sleep(0.01)
                 written = transport.write(packet)
             }
@@ -158,7 +203,9 @@ public final class DDCDisplay: @unchecked Sendable {
             } else if written {
                 result = []
             }
-            if result != nil { break }
+            if result != nil {
+                break
+            }
             timing.sleep(0.02)
         }
 
@@ -168,15 +215,12 @@ public final class DDCDisplay: @unchecked Sendable {
         stats.retries += attempts - 1
         stats.lastDuration = ended - started
         stats.longestDuration = max(stats.longestDuration, stats.lastDuration)
-        if result == nil { stats.failures += 1; stats.consecutiveFailures += 1 } else { stats.consecutiveFailures = 0 }
+        if result == nil {
+            stats.failures += 1
+            stats.consecutiveFailures += 1
+        } else {
+            stats.consecutiveFailures = 0
+        }
         return result
-    }
-
-    /// A reply is `0x6E, 0x80|length, payload…, checksum`, checksummed from the 0x50 seed.
-    private static func validated(_ reply: [UInt8]) -> [UInt8]? {
-        guard reply.count >= 3, reply[0] == displayAddress, reply[1] & 0x80 != 0 else { return nil }
-        let end = 2 + Int(reply[1] & 0x7F)
-        guard end < reply.count, reply[0..<end].reduce(replyChecksumSeed, ^) == reply[end] else { return nil }
-        return Array(reply[...end])
     }
 }

@@ -1,0 +1,57 @@
+# SwiftFormat 0.64.7
+#
+# 整形はこのファイルだけで決める。SwiftLint（.swiftlint.yml）の整形系ルールと同じ結果になるように揃えてある。
+# `// swiftformat:disable` での抑制は原則として使わない。
+
+--swift-version 6.1
+--exclude .build,local
+
+# 行と字下げ
+--indent 4
+--ifdef no-indent
+--max-width 120
+
+# セミコロンで文を並べない
+--semicolons never
+
+# 複数行に分けるときは、最初の要素の前で改行して 1 要素 1 行にする
+# （SwiftLint: multiline_arguments, multiline_parameters, multiline_*_brackets, vertical_parameter_alignment_on_call）
+--wrap-arguments before-first
+--wrap-parameters before-first
+--wrap-collections before-first
+--wrap-conditions before-first
+
+# 属性の位置（SwiftLint: attributes）。型と関数は前の行、プロパティは同じ行
+--type-attributes prev-line
+--func-attributes prev-line
+--stored-var-attributes same-line
+--computed-var-attributes same-line
+--complex-attributes prev-line
+
+# 修飾子の順序（SwiftLint: modifier_order の既定と同じ）
+--modifier-order override,nonisolated,acl,setterACL,dynamic,mutators,lazy,final,required,convenience,typeMethods,owned
+
+# 4 桁以上の 10 進数は 3 桁ごとに区切る（SwiftLint: number_separator）
+--decimal-grouping 3,4
+
+# switch の case の間は必ず 1 行あける（SwiftLint: vertical_whitespace_between_cases）
+--blank-line-after-switch-case always
+
+# 型の中の宣言の順序（SwiftLint: type_contents_order）
+--organization-mode type
+--mark-categories false
+--type-order beforeMarks,nestedType,staticProperty,staticPropertyWithBody,classPropertyWithBody,overriddenProperty,swiftUIPropertyWrapper,instanceProperty,computedProperty,swiftUIProperty,instanceLifecycle,staticMethod,classMethod,swiftUIMethod,overriddenMethod,instanceMethod
+
+# 既定では無効のルールのうち、SwiftLint の指摘を自動で直すもの
+--enable blankLineAfterSwitchCase
+--enable organizeDeclarations
+--enable wrapCaseBodies
+--enable wrapGuardStatementBodies
+--enable wrapMultilineFunctionChains
+
+# 既定では有効のルールのうち、外すもの
+# redundantAsync: CI の Windows（Swift 6.1 の XCTest）は @MainActor のテストクラスの同期メソッドを呼べないので、
+#                 await のないテストにも async が要る。
+# redundantRawValues: SwiftLint の explicit_enum_raw_value が、生の値を明示するよう求める。
+--disable redundantAsync
+--disable redundantRawValues

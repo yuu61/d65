@@ -3,7 +3,8 @@ import D65Calibration
 import D65Host
 
 /// What the session flow needs from the correction agent: the hand-off around one session.
-@MainActor public protocol CorrectionKeeping: AnyObject {
+@MainActor
+public protocol CorrectionKeeping: AnyObject {
     /// Release any held correction on the display and keep hardware controls off the bus.
     func prepareForCalibration(identity: String) async
     /// Put a session's result on the display while the user reviews it.
@@ -11,7 +12,8 @@ import D65Host
     /// Store a session's result and keep holding it.
     func keep(_ record: ExperimentRecord)
     /// Drop any preview and give the display back its stored correction.
-    @discardableResult func finishCalibration() -> Task<Void, Never>
+    @discardableResult
+    func finishCalibration() -> Task<Void, Never>
     /// Show the original table while comparing.
     func compare(original: Bool, identity: String)
 }
@@ -20,7 +22,8 @@ extension CorrectionAgent: CorrectionKeeping {}
 
 /// The probe host as the session flow drives it. `CalibrationService` is the real one; each desktop
 /// runtime builds it with its own listener and patch window.
-@MainActor public protocol CalibrationSessionHost: AnyObject {
+@MainActor
+public protocol CalibrationSessionHost: AnyObject {
     var onEvent: ((SessionEvent) -> Void)? { get set }
     var showsProgressOnPatches: Bool { get set }
     func start()

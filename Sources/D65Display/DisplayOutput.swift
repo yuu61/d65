@@ -38,20 +38,6 @@ public struct DisplayModeKey: Codable, Hashable, Sendable {
     public var dynamicRange: DynamicRange
     public var chroma: Chroma
 
-    public init(
-        width: Int,
-        height: Int,
-        refreshRate: Double,
-        dynamicRange: DynamicRange,
-        chroma: Chroma
-    ) {
-        self.width = width
-        self.height = height
-        self.refreshRate = refreshRate
-        self.dynamicRange = dynamicRange
-        self.chroma = chroma
-    }
-
     /// Stable key for persistence, e.g. `1920x1080@60-sdr-ycbcr420`.
     public var storageKey: String {
         let rate = refreshRate.rounded() == refreshRate
@@ -59,21 +45,39 @@ public struct DisplayModeKey: Codable, Hashable, Sendable {
             : String(format: "%.2f", refreshRate)
         return "\(width)x\(height)@\(rate)-\(dynamicRange.rawValue)-\(chroma.rawValue)"
     }
+
+    public init(
+        width: Int,
+        height: Int,
+        refreshRate: Double,
+        dynamicRange: DynamicRange,
+        chroma: Chroma,
+    ) {
+        self.width = width
+        self.height = height
+        self.refreshRate = refreshRate
+        self.dynamicRange = dynamicRange
+        self.chroma = chroma
+    }
 }
 
 /// A `DisplayOutput` that does nothing, useful for previews and tests.
 public struct NullDisplayOutput: DisplayOutput {
     public init() {}
-    public func apply(_ gains: RGBGains) throws {}
+
+    public func apply(_: RGBGains) throws {}
     public func reset() throws {}
 }
 
 public struct DDCValue: Sendable, Equatable {
     public let current: UInt16
     public let maximum: UInt16
-    public init(current: UInt16, maximum: UInt16) { self.current = current; self.maximum = maximum }
-}
 
+    public init(current: UInt16, maximum: UInt16) {
+        self.current = current
+        self.maximum = maximum
+    }
+}
 
 /// A snapshot of a display's current transfer tables.
 public struct DisplayTransferSnapshot: Sendable {
@@ -82,8 +86,14 @@ public struct DisplayTransferSnapshot: Sendable {
     public let green: [Double]
     public let blue: [Double]
 
-    public init(displayID: UInt32, red: [Double], green: [Double], blue: [Double]) {
-        self.displayID = displayID; self.red = red; self.green = green; self.blue = blue
+    public var count: Int {
+        red.count
     }
-    public var count: Int { red.count }
+
+    public init(displayID: UInt32, red: [Double], green: [Double], blue: [Double]) {
+        self.displayID = displayID
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
 }

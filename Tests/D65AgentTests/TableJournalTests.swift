@@ -6,22 +6,39 @@ import XCTest
 
 /// A ramp that, like Windows', stays on the display after the process that wrote it is gone.
 private final class PersistentRamp: TransferTableBackend, @unchecked Sendable {
-    let original = DisplayTransferSnapshot(displayID: 2, red: [0, 0.25, 0.5, 0.75, 1],
-                                           green: [0, 0.25, 0.5, 0.75, 1], blue: [0, 0.25, 0.5, 0.75, 1])
+    let original = DisplayTransferSnapshot(
+        displayID: 2,
+        red: [0, 0.25, 0.5, 0.75, 1],
+        green: [0, 0.25, 0.5, 0.75, 1],
+        blue: [0, 0.25, 0.5, 0.75, 1],
+    )
     var table: DisplayTransferSnapshot
     var failWrites = false
-    init() { table = original }
-    func probe() throws -> DisplayTransferSnapshot { table }
+
+    var isOriginal: Bool {
+        table.blue == original.blue && table.red == original.red
+    }
+
+    init() {
+        table = original
+    }
+
+    func probe() throws -> DisplayTransferSnapshot {
+        table
+    }
+
     func restore(_ snapshot: DisplayTransferSnapshot) throws {
-        if failWrites { throw CocoaError(.fileWriteUnknown) }
+        if failWrites {
+            throw CocoaError(.fileWriteUnknown)
+        }
         table = snapshot
     }
-    var isOriginal: Bool { table.blue == original.blue && table.red == original.red }
 }
 
-// Every test is async: corelibs XCTest on Windows (Swift 6.1) can't call a synchronous test
-// method of a @MainActor test case.
-@MainActor final class TableJournalTests: XCTestCase {
+/// Every test is async: corelibs XCTest on Windows (Swift 6.1) can't call a synchronous test
+/// method of a @MainActor test case.
+@MainActor
+final class TableJournalTests: XCTestCase {
     private let gains = RGBGains(r: 0.98, g: 1, b: 0.9)
     private var url: URL!
 
@@ -31,14 +48,6 @@ private final class PersistentRamp: TransferTableBackend, @unchecked Sendable {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-    }
-
-    /// A run that held a correction on `ramp` and then died without restoring it.
-    private func crashedRun(on ramp: PersistentRamp) throws -> DisplayTransferSnapshot {
-        let hold = CorrectionHold(backend: JournaledTransferTable(ramp, identity: "uuid-1", journal: TableJournal(url: url)))
-        try hold.hold(gains, gamma: 2.2)
-        XCTAssertFalse(ramp.isOriginal)
-        return ramp.table
     }
 
     func testARestartDoesNotCompoundTheCorrection() async throws {
@@ -66,8 +75,12 @@ private final class PersistentRamp: TransferTableBackend, @unchecked Sendable {
     func testARampSomeoneElseSetSinceIsLeftAlone() async throws {
         let ramp = PersistentRamp()
         _ = try crashedRun(on: ramp)
-        let theirs = DisplayTransferSnapshot(displayID: 2, red: [0, 0.3, 0.55, 0.8, 1],
-                                             green: [0, 0.3, 0.55, 0.8, 1], blue: [0, 0.3, 0.55, 0.8, 1])
+        let theirs = DisplayTransferSnapshot(
+            displayID: 2,
+            red: [0, 0.3, 0.55, 0.8, 1],
+            green: [0, 0.3, 0.55, 0.8, 1],
+            blue: [0, 0.3, 0.55, 0.8, 1],
+        )
         ramp.table = theirs
         let journal = TableJournal(url: url)
         XCTAssertEqual(journal.recoverLeftovers(online: ["uuid-1"]) { _ in ramp }, [.superseded(identity: "uuid-1")])
@@ -99,17 +112,46 @@ private final class PersistentRamp: TransferTableBackend, @unchecked Sendable {
         XCTAssertThrowsError(try hold.hold(gains, gamma: 2.2))
         XCTAssertNotNil(journal.entry(for: "uuid-1"), "recorded first, in case the write lands before the process dies")
         ramp.failWrites = false
-        XCTAssertEqual(TableJournal(url: url).recoverLeftovers(online: ["uuid-1"]) { _ in ramp },
-                       [.superseded(identity: "uuid-1")], "the write never landed, so there is nothing to undo")
+        XCTAssertEqual(
+            TableJournal(url: url).recoverLeftovers(online: ["uuid-1"]) { _ in ramp },
+            [.superseded(identity: "uuid-1")],
+            "the write never landed, so there is nothing to undo",
+        )
         XCTAssertTrue(ramp.isOriginal)
     }
 
     func testMatchingAllowsSixteenBitRounding() async {
-        let written = TableJournal.Table(DisplayTransferSnapshot(displayID: 2, red: [0, 0.5, 1], green: [0, 0.5, 1], blue: [0, 0.4, 0.9]))
-        let read = DisplayTransferSnapshot(displayID: 2, red: [0, (0.5 * 65535).rounded() / 65535, 1],
-                                           green: [0, 0.5, 1], blue: [0, (0.4 * 65535).rounded() / 65535, 0.9])
+        let written = TableJournal.Table(DisplayTransferSnapshot(
+            displayID: 2,
+            red: [0, 0.5, 1],
+            green: [0, 0.5, 1],
+            blue: [0, 0.4, 0.9],
+        ))
+        let read = DisplayTransferSnapshot(
+            displayID: 2,
+            red: [0, (0.5 * 65_535).rounded() / 65_535, 1],
+            green: [0, 0.5, 1],
+            blue: [0, (0.4 * 65_535).rounded() / 65_535, 0.9],
+        )
         XCTAssertTrue(TableJournal.matches(read, written))
-        let moved = DisplayTransferSnapshot(displayID: 2, red: [0, 0.5, 1], green: [0, 0.5, 1], blue: [0, 0.4 + 3.0 / 65535, 0.9])
+        let moved = DisplayTransferSnapshot(
+            displayID: 2,
+            red: [0, 0.5, 1],
+            green: [0, 0.5, 1],
+            blue: [0, 0.4 + 3.0 / 65_535, 0.9],
+        )
         XCTAssertFalse(TableJournal.matches(moved, written))
+    }
+
+    /// A run that held a correction on `ramp` and then died without restoring it.
+    private func crashedRun(on ramp: PersistentRamp) throws -> DisplayTransferSnapshot {
+        let hold = CorrectionHold(backend: JournaledTransferTable(
+            ramp,
+            identity: "uuid-1",
+            journal: TableJournal(url: url),
+        ))
+        try hold.hold(gains, gamma: 2.2)
+        XCTAssertFalse(ramp.isOriginal)
+        return ramp.table
     }
 }

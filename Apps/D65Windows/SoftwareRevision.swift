@@ -20,10 +20,12 @@ enum SoftwareRevision {
     /// The short commit of HEAD in the nearest enclosing repository, marked as a development build.
     private static func fromRepository() -> String? {
         var directory = executableDirectory
-        for _ in 0..<8 {
+        for _ in 0 ..< 8 {
             let git = directory.appendingPathComponent(".git", isDirectory: true)
-            if let head = try? String(contentsOf: git.appendingPathComponent("HEAD"), encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines) {
+            if
+                let head = try? String(contentsOf: git.appendingPathComponent("HEAD"), encoding: .utf8)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            {
                 let commit: String?
                 if head.hasPrefix("ref: ") {
                     let ref = String(head.dropFirst(5))
@@ -32,18 +34,28 @@ enum SoftwareRevision {
                 } else {
                     commit = head
                 }
-                guard let commit = commit?.trimmingCharacters(in: .whitespacesAndNewlines), commit.count >= 7 else { return nil }
+                guard
+                    let commit = commit?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    commit.count >= 7
+                else {
+                    return nil
+                }
                 return String(commit.prefix(7)) + "-dev"
             }
             let parent = directory.deletingLastPathComponent()
-            if parent.path == directory.path { break }
+            if parent.path == directory.path {
+                break
+            }
             directory = parent
         }
         return nil
     }
 
     private static func packedRef(_ ref: String, in git: URL) -> String? {
-        guard let packed = try? String(contentsOf: git.appendingPathComponent("packed-refs"), encoding: .utf8) else { return nil }
+        guard let packed = try? String(contentsOf: git.appendingPathComponent("packed-refs"), encoding: .utf8)
+        else {
+            return nil
+        }
         for line in packed.split(separator: "\n") where line.hasSuffix(" " + ref) {
             return String(line.prefix { $0 != " " })
         }

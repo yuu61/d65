@@ -9,8 +9,14 @@ public struct MeasurementRequest: Codable, Hashable, Sendable {
     public let settlingSeconds: Double
     public let samplingSeconds: Double
 
-    public init(sessionID: UUID, patchID: UUID = UUID(), phase: String, startedAt: Date,
-                settlingSeconds: Double, samplingSeconds: Double) {
+    public init(
+        sessionID: UUID,
+        patchID: UUID = UUID(),
+        phase: String,
+        startedAt: Date,
+        settlingSeconds: Double,
+        samplingSeconds: Double,
+    ) {
         self.sessionID = sessionID
         self.patchID = patchID
         self.phase = phase
@@ -50,7 +56,10 @@ public struct PatchMeasurement: Codable, Sendable {
 /// Validates one sampling window. Black patches allow zero lux/XYZ for ambient subtraction.
 public struct MeasurementCollector: Sendable {
     public let minimumCount: Int
-    public init(minimumCount: Int = 3) { self.minimumCount = max(2, minimumCount) }
+
+    public init(minimumCount: Int = 3) {
+        self.minimumCount = max(2, minimumCount)
+    }
 
     public func collect(_ input: [TaggedMeasurement], for request: MeasurementRequest) throws -> PatchMeasurement {
         let start = request.startedAt.addingTimeInterval(request.settlingSeconds)
@@ -61,7 +70,8 @@ public struct MeasurementCollector: Sendable {
                 && $0.receivedAt >= start && $0.receivedAt <= end
                 && [s.xyz.x, s.xyz.y, s.xyz.z, s.lux].allSatisfy { $0.isFinite && $0 >= 0 }
                 && s.lux <= 20_000
-        }.map(\.sample)
+        }
+        .map(\.sample)
         guard usable.count >= minimumCount else {
             throw MeasurementError.insufficientSamples(have: usable.count, need: minimumCount)
         }
@@ -76,12 +86,16 @@ public struct MeasurementCollector: Sendable {
             if !xs.isEmpty, !cs.isEmpty {
                 let x = xs[xs.count / 2], y = cs[cs.count / 2]
                 kept = kept.filter {
-                    guard let c = $0.chromaticity else { return false }
+                    guard let c = $0.chromaticity else {
+                        return false
+                    }
                     return hypot(c.x - x, c.y - y) <= 0.02
                 }
             }
         }
-        guard kept.count >= minimumCount else { throw MeasurementError.noConsensus }
+        guard kept.count >= minimumCount else {
+            throw MeasurementError.noConsensus
+        }
         let n = Double(kept.count)
         func stats(_ values: [Double]) -> (Double, Double) {
             let mean = values.reduce(0, +) / n
@@ -89,8 +103,12 @@ public struct MeasurementCollector: Sendable {
             return (mean, sqrt(variance / n))
         }
         let x = stats(kept.map(\.xyz.x)), y = stats(kept.map(\.xyz.y)), z = stats(kept.map(\.xyz.z))
-        return PatchMeasurement(request: request, samples: kept,
-            mean: XYZ(x: x.0, y: y.0, z: z.0), standardError: XYZ(x: x.1, y: y.1, z: z.1),
-            rejectedCount: input.count - kept.count)
+        return PatchMeasurement(
+            request: request,
+            samples: kept,
+            mean: XYZ(x: x.0, y: y.0, z: z.0),
+            standardError: XYZ(x: x.1, y: y.1, z: z.1),
+            rejectedCount: input.count - kept.count,
+        )
     }
 }

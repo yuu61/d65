@@ -15,10 +15,17 @@ enum Theme {
 
     static func tone(_ tone: ToneKind) -> Color {
         switch tone {
-        case .success: ok
-        case .partial, .warning: warn
-        case .critical: critical
-        case .info: accent
+        case .success:
+            ok
+
+        case .partial, .warning:
+            warn
+
+        case .critical:
+            critical
+
+        case .info:
+            accent
         }
     }
 
@@ -44,13 +51,19 @@ extension View {
 /// ΔE00 to one decimal, CCT to 10 K with ≈: the sensor is relative evidence, not a colourimeter.
 enum Format {
     static func deltaE(_ value: Double?) -> String {
-        guard let value, value.isFinite else { return "–" }
+        guard let value, value.isFinite else {
+            return "–"
+        }
         return String(format: "%.1f", value)
     }
+
     static func cct(_ value: Double?) -> String {
-        guard let value, value.isFinite, value > 1000 else { return "–" }
+        guard let value, value.isFinite, value > 1_000 else {
+            return "–"
+        }
         return "≈\((Int((value / 10).rounded()) * 10).formatted()) K"
     }
+
     static func relative(_ date: Date) -> String {
         date.formatted(.relative(presentation: .named))
     }
@@ -64,6 +77,7 @@ enum Motion {
     static func change(_ reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .timingCurve(0.32, 0.72, 0, 1, duration: 0.7)
     }
+
     static func follow(_ reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .interpolatingSpring(mass: 1, stiffness: 100, damping: 18)
     }
@@ -73,6 +87,12 @@ enum Motion {
 struct CountingText: View, Animatable {
     var value: Double
     var format = "%.1f"
-    var animatableData: Double { get { value } set { value = newValue } }
-    var body: some View { Text(String(format: format, value)).monospacedDigit() }
+
+    var animatableData: Double {
+        get { value } set { value = newValue }
+    }
+
+    var body: some View {
+        Text(String(format: format, value)).monospacedDigit()
+    }
 }

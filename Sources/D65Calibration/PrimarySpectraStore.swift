@@ -3,20 +3,29 @@ import Foundation
 
 /// Imported primary spectra, one set per display identity (versioned JSON). A display's spectra
 /// depend on its panel, not its mode, so they are keyed by identity alone.
-@MainActor public final class PrimarySpectraStore {
-    private struct File: Codable { var schemaVersion = 1; var spectra: [String: PrimarySpectra] }
+@MainActor
+public final class PrimarySpectraStore {
+    private struct File: Codable {
+        var schemaVersion = 1
+        var spectra: [String: PrimarySpectra]
+    }
+
     public let url: URL
     public private(set) var spectra: [String: PrimarySpectra] = [:]
 
     public init(url: URL) {
         self.url = url
-        if let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data),
-           file.schemaVersion == 1 {
+        if
+            let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data),
+            file.schemaVersion == 1
+        {
             spectra = file.spectra
         }
     }
 
-    public func spectra(for displayIdentity: String) -> PrimarySpectra? { spectra[displayIdentity] }
+    public func spectra(for displayIdentity: String) -> PrimarySpectra? {
+        spectra[displayIdentity]
+    }
 
     public func save(_ value: PrimarySpectra, for displayIdentity: String) throws {
         spectra[displayIdentity] = value

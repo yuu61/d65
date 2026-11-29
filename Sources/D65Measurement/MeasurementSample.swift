@@ -15,13 +15,21 @@ public struct MeasurementSample: Codable, Hashable, Sendable {
     public var capturedAt: Date
     public var deviceModel: String?
 
+    public var chromaticity: Chromaticity? {
+        xyz.chromaticity
+    }
+
+    public var cct: Double? {
+        reportedCCT ?? chromaticity?.correlatedColorTemperature()
+    }
+
     public init(
         xyz: XYZ,
         lux: Double,
         channels: [Double] = [],
         reportedCCT: Double? = nil,
         capturedAt: Date = Date(),
-        deviceModel: String? = nil
+        deviceModel: String? = nil,
     ) {
         self.xyz = xyz
         self.lux = lux
@@ -29,12 +37,6 @@ public struct MeasurementSample: Codable, Hashable, Sendable {
         self.reportedCCT = reportedCCT
         self.capturedAt = capturedAt
         self.deviceModel = deviceModel
-    }
-
-    public var chromaticity: Chromaticity? { xyz.chromaticity }
-
-    public var cct: Double? {
-        reportedCCT ?? chromaticity?.correlatedColorTemperature()
     }
 }
 
@@ -60,7 +62,7 @@ public struct MeasurementNormalizer: Sendable {
     public init(
         minimumLux: Double = 5,
         maximumLux: Double = 20_000,
-        maximumChromaticityDeviation: Double = 0.02
+        maximumChromaticityDeviation: Double = 0.02,
     ) {
         self.minimumLux = minimumLux
         self.maximumLux = maximumLux
@@ -89,12 +91,16 @@ public struct MeasurementNormalizer: Sendable {
         }
 
         let kept = usable.filter { sample in
-            guard let c = sample.chromaticity else { return false }
+            guard let c = sample.chromaticity else {
+                return false
+            }
             let dx = c.x - medianChromaticity.x
             let dy = c.y - medianChromaticity.y
             return (dx * dx + dy * dy).squareRoot() <= maximumChromaticityDeviation
         }
-        guard kept.count >= minimumCount else { throw MeasurementError.noConsensus }
+        guard kept.count >= minimumCount else {
+            throw MeasurementError.noConsensus
+        }
 
         let n = Double(kept.count)
         let sum = kept.reduce(into: XYZ.zero) { partial, sample in
@@ -110,23 +116,27 @@ public struct MeasurementNormalizer: Sendable {
             channels: averageChannels(kept),
             reportedCCT: nil,
             capturedAt: kept.map(\.capturedAt).max() ?? Date(),
-            deviceModel: kept.last?.deviceModel
+            deviceModel: kept.last?.deviceModel,
         )
     }
 
     private func median(_ values: [Double]) -> Double {
         let sorted = values.sorted()
-        guard !sorted.isEmpty else { return 0 }
+        guard !sorted.isEmpty else {
+            return 0
+        }
         let mid = sorted.count / 2
         return sorted.count.isMultiple(of: 2) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
     }
 
     private func averageChannels(_ samples: [MeasurementSample]) -> [Double] {
-        guard let count = samples.map(\.channels.count).max(), count > 0 else { return [] }
+        guard let count = samples.map(\.channels.count).max(), count > 0 else {
+            return []
+        }
         var totals = [Double](repeating: 0, count: count)
         var contributors = [Int](repeating: 0, count: count)
         for sample in samples where sample.channels.count == count {
-            for index in 0..<count {
+            for index in 0 ..< count {
                 totals[index] += sample.channels[index]
                 contributors[index] += 1
             }

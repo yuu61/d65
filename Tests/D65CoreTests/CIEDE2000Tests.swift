@@ -31,6 +31,6 @@ final class CIEDE2000Tests: XCTestCase {
     }
 
     func testCCTApproximation() {
-        XCTAssertEqual(Chromaticity.d65.correlatedColorTemperature(), 6500, accuracy: 60)
+        XCTAssertEqual(Chromaticity.d65.correlatedColorTemperature(), 6_500, accuracy: 60)
     }
 }

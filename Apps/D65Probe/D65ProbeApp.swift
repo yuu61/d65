@@ -16,30 +16,55 @@ struct D65ProbeApp: App {
                     let arguments = ProcessInfo.processInfo.arguments
                     // Showcase, demo, recording and haptic-check runs never call start(), which is what
                     // normally holds the screen on; keep it on so a capture or test isn't cut by auto-lock.
-                    if arguments.contains(where: { ["-showcase", "-demo", "-record", "-hapticCheck", "-sensorCheck"].contains($0) }) {
+                    if
+                        arguments
+                            .contains(where: {
+                                ["-showcase", "-demo", "-record", "-hapticCheck", "-sensorCheck"].contains($0)
+                            })
+                    {
                         UIApplication.shared.isIdleTimerDisabled = true
                     }
                     if let index = arguments.firstIndex(of: "-showcase"), index + 1 < arguments.count {
-                        model.showcase(arguments[index + 1]); return
+                        model.showcase(arguments[index + 1])
+                        return
                     }
-                    if arguments.contains("-hapticCheck") { model.hapticCheck(); return }
+                    if arguments.contains("-hapticCheck") {
+                        model.hapticCheck()
+                        return
+                    }
                     #if !targetEnvironment(simulator)
-                    if arguments.contains("-sensorCheck") { SensorCheck.run(); return }
+                    if arguments.contains("-sensorCheck") {
+                        SensorCheck.run()
+                        return
+                    }
                     #endif
-                    if let index = arguments.firstIndex(of: "-record"), index + 2 < arguments.count,
-                       let seconds = Double(arguments[index + 1]) {
+                    if
+                        let index = arguments.firstIndex(of: "-record"), index + 2 < arguments.count,
+                        let seconds = Double(arguments[index + 1])
+                    {
                         DemoRecorder.start(seconds: seconds, name: arguments[index + 2])
                     }
                     if let index = arguments.firstIndex(of: "-demo") {
                         let part = index + 1 < arguments.count ? arguments[index + 1] : ""
-                        model.startDemo(guide: part != "session", session: part != "guide"); return
+                        model.startDemo(guide: part != "session", session: part != "guide")
+                        return
                     }
                     #endif
-                    if ProbeModel.hasSeenGuide { model.start() } else { model.showingGuide = true }
+                    if ProbeModel.hasSeenGuide {
+                        model.start()
+                    } else {
+                        model.showingGuide = true
+                    }
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { model.didBecomeActive() } else { model.didLeaveForeground() }
-                    if phase == .background { model.didEnterBackground() }
+                    if phase == .active {
+                        model.didBecomeActive()
+                    } else {
+                        model.didLeaveForeground()
+                    }
+                    if phase == .background {
+                        model.didEnterBackground()
+                    }
                 }
                 .onDisappear { model.stop() }
                 #if DEBUG
@@ -51,12 +76,33 @@ struct D65ProbeApp: App {
 
 /// Same visual language as the Mac: neutral surfaces, one accent, the ring-and-dot mark.
 enum ProbeTheme {
-    static let accent = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.55, green: 0.71, blue: 0.93, alpha: 1) : UIColor(red: 0.12, green: 0.34, blue: 0.66, alpha: 1) })
-    static let ok = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.42, green: 0.78, blue: 0.56, alpha: 1) : UIColor(red: 0.17, green: 0.48, blue: 0.29, alpha: 1) })
-    static let warn = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.89, green: 0.66, blue: 0.28, alpha: 1) : UIColor(red: 0.60, green: 0.36, blue: 0.0, alpha: 1) })
+    static let accent = Color(UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0.55, green: 0.71, blue: 0.93, alpha: 1) : UIColor(
+                red: 0.12,
+                green: 0.34,
+                blue: 0.66,
+                alpha: 1,
+            )
+    })
+    static let ok = Color(UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0.42, green: 0.78, blue: 0.56, alpha: 1) : UIColor(
+                red: 0.17,
+                green: 0.48,
+                blue: 0.29,
+                alpha: 1,
+            )
+    })
+    static let warn = Color(UIColor {
+        $0.userInterfaceStyle == .dark
+            ? UIColor(red: 0.89, green: 0.66, blue: 0.28, alpha: 1) : UIColor(
+                red: 0.60,
+                green: 0.36,
+                blue: 0.0,
+                alpha: 1,
+            )
+    })
 }
 
 /// The same motion vocabulary as the Mac app and the guide: a 700 ms (.32, .72, 0, 1) ease for a
@@ -69,7 +115,81 @@ enum Motion {
 
 struct ProbeView: View {
     @ObservedObject var model: ProbeModel
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// While sampling, the screen faces the monitor at 1 % brightness: render (almost) nothing.
+    private var faceDown: Bool {
+        switch model.phase {
+        case .placing, .measuring:
+            true
+
+        default:
+            false
+        }
+    }
+
+    private var background: Color {
+        faceDown ? .black : Color(.systemBackground)
+    }
+
+    private var phaseKey: String {
+        switch model.phase {
+        case .noSensor:
+            "noSensor"
+
+        case .searching:
+            "searching"
+
+        case .localNetworkOff:
+            "localNetworkOff"
+
+        case .ready:
+            "ready"
+
+        case .placing:
+            "placing"
+
+        case .measuring:
+            "measuring"
+
+        case .result:
+            "result"
+
+        case .refused:
+            "refused"
+
+        case .failed:
+            "failed"
+
+        case .cancelled:
+            "cancelled"
+
+        case .measurementComplete:
+            "measurementComplete"
+        }
+    }
+
+    /// Where the session is: 0 connect, 1 place, 2 measure, 3 review on the Mac.
+    private var step: Int {
+        switch model.phase {
+        case .noSensor, .searching, .localNetworkOff, .refused:
+            0
+
+        case .ready:
+            1
+
+        case .placing, .measuring:
+            2
+
+        case .result, .cancelled, .measurementComplete, .failed:
+            3
+        }
+    }
+
+    private var tapPromise: String {
+        model.hapticStrength == .off ? "" : " You’ll feel a tap when measuring starts."
+    }
 
     var body: some View {
         ZStack {
@@ -78,15 +198,20 @@ struct ProbeView: View {
                 header
                 Spacer(minLength: 24)
                 // A new state arrives with the discrete-change ease; progress inside a state doesn't re-run it.
-                content.frame(maxWidth: 340).padding(.horizontal, 28)
+                content.frame(maxWidth: 340)
+                    .padding(.horizontal, 28)
                     .id(phaseKey)
                     // The old screen clears quickly so two messages never read on top of each other.
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 12)),
-                                            removal: .opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.18))))
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 12)),
+                        removal: .opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.18)),
+                    ))
                 Spacer(minLength: 24)
                 if !faceDown {
                     StepStrip(current: step).padding(.horizontal, 28)
-                    if model.isSimulated { simulatedWarning.padding(.top, 14) }
+                    if model.isSimulated {
+                        simulatedWarning.padding(.top, 14)
+                    }
                 }
             }
             .padding(.bottom, 16)
@@ -99,13 +224,6 @@ struct ProbeView: View {
         }
     }
 
-    /// While sampling, the screen faces the monitor at 1 % brightness: render (almost) nothing.
-    private var faceDown: Bool {
-        switch model.phase { case .placing, .measuring: true; default: false }
-    }
-
-    private var background: Color { faceDown ? .black : Color(.systemBackground) }
-
     private var header: some View {
         HStack {
             Text("D65 Probe").font(.headline).foregroundStyle(faceDown ? Color(white: 0.2) : .secondary)
@@ -117,119 +235,148 @@ struct ProbeView: View {
                 .accessibilityLabel("Settings")
             }
         }
-        .padding(.horizontal, 24).padding(.top, 8)
-    }
-
-    private var phaseKey: String {
-        switch model.phase {
-        case .noSensor: "noSensor"
-        case .searching: "searching"
-        case .localNetworkOff: "localNetworkOff"
-        case .ready: "ready"
-        case .placing: "placing"
-        case .measuring: "measuring"
-        case .result: "result"
-        case .refused: "refused"
-        case .failed: "failed"
-        case .cancelled: "cancelled"
-        case .measurementComplete: "measurementComplete"
-        }
-    }
-
-    /// Where the session is: 0 connect, 1 place, 2 measure, 3 review on the Mac.
-    private var step: Int {
-        switch model.phase {
-        case .noSensor, .searching, .localNetworkOff, .refused: 0
-        case .ready: 1
-        case .placing, .measuring: 2
-        case .result, .cancelled, .measurementComplete, .failed: 3
-        }
-    }
-
-    private var tapPromise: String {
-        model.hapticStrength == .off ? "" : " You’ll feel a tap when measuring starts."
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
     }
 
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .noSensor:
-            Message(mark: .critical, title: "No light sensor in this build",
-                    text: "D65 Probe needs a sensor source. The private ambient-light reader lives in local/ and is compiled in only on your own machine.")
+            Message(
+                mark: .critical,
+                title: "No light sensor in this build",
+                text: "D65 Probe needs a sensor source. The private ambient-light reader lives in local/ and is compiled in only on your own machine.",
+            )
+
         case .searching:
-            Message(mark: .none, title: "Looking for your Mac…",
-                    text: "On the Mac, choose Calibrate Display… in the D65 menu. Both devices need the same Wi-Fi.", busy: true)
-        case .localNetworkOff(let text):
-            Message(mark: .critical, title: "Local Network is off", text: text + " Turn it on so the probe can find your Mac.") {
+            Message(
+                mark: .none,
+                title: "Looking for your Mac…",
+                text: "On the Mac, choose Calibrate Display… in the D65 menu. Both devices need the same Wi-Fi.",
+                busy: true,
+            )
+
+        case let .localNetworkOff(text):
+            Message(
+                mark: .critical,
+                title: "Local Network is off",
+                text: text + " Turn it on so the probe can find your Mac.",
+            ) {
                 Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
                     .buttonStyle(.borderedProminent)
             }
+
         case .ready:
-            Message(mark: .held, title: "Connected",
-                    text: "When the Mac shows an outline, press the front of this phone flat inside it, top edge up, and let go of any pressure." + tapPromise) {
-                if model.approachGuide { ApproachGuide(model: model, dimmed: false) }
+            Message(
+                mark: .held,
+                title: "Connected",
+                text: "When the Mac shows an outline, press the front of this phone flat inside it, top edge up, and let go of any pressure." +
+                    tapPromise,
+            ) {
+                if model.approachGuide {
+                    ApproachGuide(model: model, dimmed: false)
+                }
             }
+
         case .placing:
             VStack(spacing: 16) {
                 DimMessage(title: "Face-down on the outline", text: "Hold still")
-                if model.approachGuide { ApproachGuide(model: model, dimmed: true) }
+                if model.approachGuide {
+                    ApproachGuide(model: model, dimmed: true)
+                }
             }
-        case .measuring(let phase, let fraction):
+
+        case let .measuring(phase, fraction):
             DimMessage(title: "Measuring \(phase)", text: fraction.map { "\(Int($0 * 100)) %" } ?? "Keep still")
-        case .result(let verdict, let before, let after):
-            Message(mark: verdict == .rejected ? .stale : .held, title: title(for: verdict),
-                    text: verdict == .improved
-                        ? "Review it on your Mac, then keep or discard it."
-                        : verdict == .confirmed ? "Your display was already close to D65." : "See your Mac for the reason.") {
+
+        case let .result(verdict, before, after):
+            Message(
+                mark: verdict == .rejected ? .stale : .held,
+                title: title(for: verdict),
+                text: verdict == .improved
+                    ? "Review it on your Mac, then keep or discard it."
+                    : verdict == .confirmed ? "Your display was already close to D65." :
+                    "See your Mac for the reason.",
+            ) {
                 if verdict == .improved {
                     ResultCount(before: before, after: after)
                     Text("ΔE00 to D65").font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Done") { model.dismissResult() }.buttonStyle(.bordered).padding(.top, 4)
             }
+
         case .cancelled:
-            Message(mark: .none, title: "Session cancelled", text: "Nothing was kept. Start again on your Mac when you’re ready.") {
+            Message(
+                mark: .none,
+                title: "Session cancelled",
+                text: "Nothing was kept. Start again on your Mac when you’re ready.",
+            ) {
                 Button("Done") { model.dismissResult() }.buttonStyle(.bordered)
             }
+
         case .measurementComplete:
-            Message(mark: .none, title: "Measurement complete", text: "The readings are on your Mac. The display was restored.") {
+            Message(
+                mark: .none,
+                title: "Measurement complete",
+                text: "The readings are on your Mac. The display was restored.",
+            ) {
                 Button("Done") { model.dismissResult() }.buttonStyle(.bordered)
             }
-        case .refused(let text):
+
+        case let .refused(text):
             Message(mark: .critical, title: "The Mac refused this probe", text: text)
-        case .failed(let text):
+
+        case let .failed(text):
             Message(mark: .stale, title: "Session stopped", text: text) {
                 Button("Done") { model.dismissResult() }.buttonStyle(.bordered)
             }
         }
     }
 
-    private func title(for verdict: CalibrationVerdict) -> String {
-        switch verdict { case .improved: "Measured and corrected"; case .confirmed: "Already good"; case .rejected: "No change" }
-    }
-
     private var simulatedWarning: some View {
         Label("Simulated sensor: not a real measurement", systemImage: "exclamationmark.triangle")
-            .font(.caption).foregroundStyle(ProbeTheme.warn)
+            .font(.caption)
+            .foregroundStyle(ProbeTheme.warn)
+    }
+
+    private func title(for verdict: CalibrationVerdict) -> String {
+        switch verdict {
+        case .improved:
+            "Measured and corrected"
+
+        case .confirmed:
+            "Already good"
+
+        case .rejected:
+            "No change"
+        }
     }
 }
 
 /// Connect, place, measure, then review on the Mac. Shown only while the screen faces the user.
 private struct StepStrip: View {
-    let current: Int
     @Namespace private var marker
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let current: Int
+
     private let titles = ["Connect", "Place", "Measure", "Review on Mac"]
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(titles.indices, id: \.self) { index in
                 VStack(spacing: 6) {
                     Circle()
                         .fill(index <= current ? Color.primary : Color.clear)
-                        .overlay(Circle().strokeBorder(index <= current ? Color.clear : Color.secondary.opacity(0.5), lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(
+                            index <= current ? Color.clear : Color.secondary.opacity(0.5),
+                            lineWidth: 1.5,
+                        ))
                         .frame(width: 9, height: 9)
                         .background {
                             if index == current {
-                                Circle().strokeBorder(Color.primary.opacity(0.35), lineWidth: 1)
+                                Circle()
+                                    .strokeBorder(Color.primary.opacity(0.35), lineWidth: 1)
                                     .frame(width: 19, height: 19)
                                     .matchedGeometryEffect(id: "current", in: marker)
                             }
@@ -250,14 +397,19 @@ private struct StepStrip: View {
 /// The optional TrueDepth approach guide: distance and tilt before contact, never during sampling.
 private struct ApproachGuide: View {
     @ObservedObject var model: ProbeModel
+
     let dimmed: Bool
+
     var body: some View {
         VStack(spacing: 8) {
-            if let reading = model.alignmentReading { Text(reading.summary).font(.callout.monospacedDigit()) }
+            if let reading = model.alignmentReading {
+                Text(reading.summary).font(.callout.monospacedDigit())
+            }
             if model.alignmentReading?.blocksColourSampling == true {
                 Button("Turn off depth camera") { model.finishAlignment() }
                     .buttonStyle(.bordered)
-                    .disabled(model.alignmentReading?.status == .stopping || model.alignmentReading?.status == .cooldown)
+                    .disabled(model.alignmentReading?.status == .stopping || model.alignmentReading?
+                        .status == .cooldown)
             } else {
                 Button("Guide my approach") { model.startAlignment() }.buttonStyle(.bordered)
             }
@@ -269,7 +421,9 @@ private struct ApproachGuide: View {
 /// Everything that isn't the current instruction: haptics, the approach guide, and the sensor.
 private struct ProbeSettings: View {
     @ObservedObject var model: ProbeModel
+
     @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         NavigationStack {
             Form {
@@ -280,12 +434,16 @@ private struct ProbeSettings: View {
                     .pickerStyle(.segmented)
                     Button("Feel the start cue") { model.previewHaptics() }.disabled(model.hapticStrength == .off)
                 } header: { Text("Haptics") } footer: {
-                    Text("Taps mark the connection, the start of measuring, each verification pass and the result. None play while a reading is being taken.")
+                    Text(
+                        "Taps mark the connection, the start of measuring, each verification pass and the result. None play while a reading is being taken.",
+                    )
                 }
                 Section {
                     Toggle("TrueDepth approach guide", isOn: $model.approachGuide)
                 } header: { Text("Approach guide") } footer: {
-                    Text("Shows distance and tilt while you bring the phone to the screen. It doesn’t change the measurement, which is taken with the phone flat on the glass, so it’s off by default. The Mac waits for the depth camera to switch off before it samples.")
+                    Text(
+                        "Shows distance and tilt while you bring the phone to the screen. It doesn’t change the measurement, which is taken with the phone flat on the glass, so it’s off by default. The Mac waits for the depth camera to switch off before it samples.",
+                    )
                 }
                 Section("Help") {
                     Button("Show the guide") { model.showGuide() }
@@ -316,7 +474,9 @@ private struct Message<Actions: View>: View {
             StatusMark(mode: mark).frame(width: 64, height: 64)
             Text(title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
             Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if busy { ProgressView() }
+            if busy {
+                ProgressView()
+            }
             actions
         }
         .accessibilityElement(children: .combine)
@@ -333,6 +493,7 @@ extension Message where Actions == EmptyView {
 private struct DimMessage: View {
     let title: String
     let text: String
+
     var body: some View {
         VStack(spacing: 6) {
             Text(title).font(.headline)
@@ -346,20 +507,36 @@ private struct DimMessage: View {
 /// The ring-and-dot mark shared with the Mac.
 struct ProbeMark: View {
     enum Mode { case held, stale, none, critical }
+
     let mode: Mode
+
     var body: some View {
         Canvas { context, size in
             let r = min(size.width, size.height) / 2 - 2
             let c = CGPoint(x: size.width / 2, y: size.height / 2)
             let ring = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
-            context.stroke(Path(ellipseIn: ring), with: .color(mode == .critical ? ProbeTheme.warn : .secondary), lineWidth: 2.5)
+            context.stroke(
+                Path(ellipseIn: ring),
+                with: .color(mode == .critical ? ProbeTheme.warn : .secondary),
+                lineWidth: 2.5,
+            )
             let d = r * 0.4
             let dot = CGRect(x: c.x - d, y: c.y - d, width: d * 2, height: d * 2)
             switch mode {
-            case .held: context.fill(Path(ellipseIn: dot), with: .color(.primary))
-            case .stale: context.stroke(Path(ellipseIn: dot), with: .color(ProbeTheme.warn), lineWidth: 2.5)
-            case .critical: context.fill(Path(ellipseIn: dot.insetBy(dx: d * 0.4, dy: d * 0.4)), with: .color(ProbeTheme.warn))
-            case .none: context.fill(Path(ellipseIn: dot.insetBy(dx: d * 0.45, dy: d * 0.45)), with: .color(.secondary))
+            case .held:
+                context.fill(Path(ellipseIn: dot), with: .color(.primary))
+
+            case .stale:
+                context.stroke(Path(ellipseIn: dot), with: .color(ProbeTheme.warn), lineWidth: 2.5)
+
+            case .critical:
+                context.fill(
+                    Path(ellipseIn: dot.insetBy(dx: d * 0.4, dy: d * 0.4)),
+                    with: .color(ProbeTheme.warn),
+                )
+
+            case .none:
+                context.fill(Path(ellipseIn: dot.insetBy(dx: d * 0.45, dy: d * 0.45)), with: .color(.secondary))
             }
         }
         .accessibilityHidden(true)
@@ -370,9 +547,23 @@ struct ProbeMark: View {
 /// connects or a result is good it settles onto the centre and the ring lights; a stopped session
 /// leaves it off-centre. A critical state keeps the plain warning mark.
 struct StatusMark: View {
-    let mode: ProbeMark.Mode
+    private struct MarkCanvas: View, Animatable {
+        var held: Double
+        let ink: LineInk
+
+        var animatableData: Double {
+            get { held } set { held = newValue }
+        }
+
+        var body: some View {
+            Canvas { context, size in drawFrontMark(context, ink: ink, size: size, held: held, fill: 0.42) }
+        }
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+
+    let mode: ProbeMark.Mode
 
     var body: some View {
         if mode == .critical {
@@ -390,27 +581,37 @@ struct StatusMark: View {
 
     private func target(at t: Double) -> Double {
         switch mode {
-        case .held: 1
-        case .stale: 0.45
-        default: reduceMotion ? 0.3 : 0.3 + 0.16 * sin(t * 1.1)
-        }
-    }
+        case .held:
+            1
 
-    private struct MarkCanvas: View, Animatable {
-        var held: Double
-        let ink: LineInk
-        var animatableData: Double { get { held } set { held = newValue } }
-        var body: some View {
-            Canvas { context, size in drawFrontMark(context, ink: ink, size: size, held: held, fill: 0.42) }
+        case .stale:
+            0.45
+
+        default:
+            reduceMotion ? 0.3 : 0.3 + 0.16 * sin(t * 1.1)
         }
     }
 }
 
 /// ΔE before → after, the after value counting down from the before value when it appears.
 private struct ResultCount: View {
-    let before: Double, after: Double
+    private struct Counting: View, Animatable {
+        var value: Double
+
+        var animatableData: Double {
+            get { value } set { value = newValue }
+        }
+
+        var body: some View {
+            Text(String(format: "%.1f", value))
+        }
+    }
+
     @State private var shown: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let before: Double, after: Double
+
     var body: some View {
         HStack(spacing: 10) {
             Text(String(format: "%.1f", before)).foregroundStyle(.secondary)
@@ -421,10 +622,5 @@ private struct ResultCount: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: "ΔE from %.1f to %.1f", before, after))
         .onAppear { withAnimation(Motion.change(reduceMotion).map { $0.delay(0.25) }) { shown = after } }
-    }
-    private struct Counting: View, Animatable {
-        var value: Double
-        var animatableData: Double { get { value } set { value = newValue } }
-        var body: some View { Text(String(format: "%.1f", value)) }
     }
 }
