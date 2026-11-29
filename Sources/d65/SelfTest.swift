@@ -13,14 +13,19 @@ struct SelfTest {
 
     private mutating func run() -> Bool {
         check("CIEDE2000 matches Sharma reference pairs") {
-            let pairs: [(Lab, Lab, Double)] = [
-                (Lab(l: 50, a: 2.6772, b: -79.7751), Lab(l: 50, a: 0, b: -82.7485), 2.0425),
-                (Lab(l: 50, a: 3.1571, b: -77.2803), Lab(l: 50, a: 0, b: -82.7485), 2.8615),
-                (Lab(l: 50, a: 2.8361, b: -74.0200), Lab(l: 50, a: 0, b: -82.7485), 3.4412),
-                (Lab(l: 50, a: -1.3802, b: -84.2814), Lab(l: 50, a: 0, b: -82.7485), 1.0000),
+            struct Pair {
+                let lhs: Lab
+                let rhs: Lab
+                let expected: Double
+            }
+            let pairs = [
+                Pair(lhs: Lab(l: 50, a: 2.6772, b: -79.7751), rhs: Lab(l: 50, a: 0, b: -82.7485), expected: 2.0425),
+                Pair(lhs: Lab(l: 50, a: 3.1571, b: -77.2803), rhs: Lab(l: 50, a: 0, b: -82.7485), expected: 2.8615),
+                Pair(lhs: Lab(l: 50, a: 2.8361, b: -74.0200), rhs: Lab(l: 50, a: 0, b: -82.7485), expected: 3.4412),
+                Pair(lhs: Lab(l: 50, a: -1.3802, b: -84.2814), rhs: Lab(l: 50, a: 0, b: -82.7485), expected: 1.0000),
             ]
-            return pairs.allSatisfy { lhs, rhs, expected in
-                abs(ColorDifference.deltaE00(lhs, rhs) - expected) < 1e-4
+            return pairs.allSatisfy { pair in
+                abs(ColorDifference.deltaE00(pair.lhs, pair.rhs) - pair.expected) < 1e-4
             }
         }
 
@@ -38,10 +43,10 @@ struct SelfTest {
             let warm = Chromaticity(x: 0.3320, y: 0.3470).xyz(luminance: 200)
             let gains = WhitePointSolver.gains(measuredWhite: warm)
             let corrected = WhitePointSolver.predictedWhite(after: gains, measuredWhite: warm)
-            guard let c = corrected.chromaticity else {
+            guard let chromaticity = corrected.chromaticity else {
                 return false
             }
-            return gains.r < 1 && abs(c.x - 0.3127) < 1e-6 && abs(c.y - 0.3290) < 1e-6
+            return gains.r < 1 && abs(chromaticity.x - 0.3127) < 1e-6 && abs(chromaticity.y - 0.3290) < 1e-6
         }
 
         check("correction never brightens and clamps to (0, 1]") {

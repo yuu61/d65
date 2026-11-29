@@ -84,7 +84,8 @@ extension D65CLI {
                 return
             }
             print(
-                "model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  MCCS \(capabilities.mccsVersion ?? "?")",
+                "model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  "
+                    + "MCCS \(capabilities.mccsVersion ?? "?")",
             )
             for code in capabilities.vcp.keys.sorted() {
                 let values = capabilities.values(for: code).map { list in
@@ -117,33 +118,43 @@ extension D65CLI {
             let restored = display.read(DDCDisplay.redGain)?.current
             if after == probeValue {
                 print(
-                    "writable: red \(original) -> \(probeValue) accepted, restored to \(restored.map(String.init) ?? "?")",
+                    "writable: red \(original) -> \(probeValue) accepted, "
+                        + "restored to \(restored.map(String.init) ?? "?")",
                 )
             } else {
                 print(
-                    "read-only: wrote \(probeValue), read back \(after.map(String.init) ?? "nil"); value ignored by the monitor",
+                    "read-only: wrote \(probeValue), read back \(after.map(String.init) ?? "nil"); "
+                        + "value ignored by the monitor",
                 )
             }
 
         case "gain":
+            struct Channel {
+                let name: String
+                let vcp: UInt8
+                let requested: Double?
+            }
             let options = parseOptions(arguments)
-            let channels: [(String, UInt8, Double?)] = [
-                ("red", DDCDisplay.redGain, options["r"]),
-                ("green", DDCDisplay.greenGain, options["g"]),
-                ("blue", DDCDisplay.blueGain, options["b"]),
+            let channels = [
+                Channel(name: "red", vcp: DDCDisplay.redGain, requested: options["r"]),
+                Channel(name: "green", vcp: DDCDisplay.greenGain, requested: options["g"]),
+                Channel(name: "blue", vcp: DDCDisplay.blueGain, requested: options["b"]),
             ]
-            for (name, vcp, requested) in channels {
-                guard let requested else {
+            for channel in channels {
+                guard let requested = channel.requested else {
                     continue
                 }
                 let value = UInt16(max(0, min(100, requested.rounded())))
-                let before = display.read(vcp)?.current
-                let acknowledged = display.write(vcp, value: value)
+                let before = display.read(channel.vcp)?.current
+                let acknowledged = display.write(channel.vcp, value: value)
                 usleep(250_000)
-                let after = display.read(vcp)?.current
+                let after = display.read(channel.vcp)?.current
                 let beforeText = before.map(String.init) ?? "nil"
                 let afterText = after.map(String.init) ?? "nil"
-                print("\(name) \(beforeText) -> \(value)  ack=\(acknowledged ? "yes" : "no")  readback=\(afterText)")
+                print(
+                    "\(channel.name) \(beforeText) -> \(value)  ack=\(acknowledged ? "yes" : "no")  "
+                        + "readback=\(afterText)",
+                )
                 if after != value {
                     print("  note: the monitor did not accept the write (common; many panels are read-only)")
                 }
@@ -207,7 +218,8 @@ extension D65CLI {
                 return
             }
             print(
-                "model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  MCCS \(capabilities.mccsVersion ?? "?")",
+                "model \(capabilities.model ?? "?")  type \(capabilities.type ?? "?")  "
+                    + "MCCS \(capabilities.mccsVersion ?? "?")",
             )
             for code in capabilities.vcp.keys.sorted() {
                 let caution = MCCS.disruptive.contains(code) ? "  [never written automatically]" : ""
