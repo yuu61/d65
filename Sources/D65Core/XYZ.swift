@@ -1,4 +1,3 @@
-// swiftlint:disable:next unused_import - macOS finds pow without it; Windows does not
 import Foundation
 
 /// CIE xy chromaticity.

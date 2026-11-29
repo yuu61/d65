@@ -1,5 +1,4 @@
 #if os(macOS)
-// swiftlint:disable:next unused_import - the analyzer sees CGDisplayCreateUUIDFromDisplayID through another file
 import AppKit
 import CoreGraphics
 import D65Display

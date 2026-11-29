@@ -1,4 +1,3 @@
-// swiftlint:disable:next unused_import - macOS finds the C maths functions without it; Windows does not
 import Foundation
 
 /// CIE L*a*b* under a given reference white (D65 by default).

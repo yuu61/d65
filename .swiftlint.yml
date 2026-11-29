@@ -58,6 +58,10 @@ disabled_rules:
   - required_deinit
   # nil（失敗、項目がない）と空（中身がない）を区別している。DDC の応答、古い記録にない項目、値の一覧を持たない制御。
   - discouraged_optional_collection
+  # 解析系のルール。macOS の解析は、同じモジュールのほかのファイルの import から見える宣言まで数えるので、
+  # コンパイラが必要とする import を不要と言う（AppKit、SwiftUI で確認）。また Windows では C の数学関数のために
+  # Foundation が要るが、macOS の解析はそれを不要と言う。従ってビルドが 2 回壊れ、抑制が 8 か所に増えたので外す。
+  - unused_import
   # ファイルは主題ごとに分けていて、エラー型や private な補助型はそれを使う型と同じファイルに置いている。
   # 1 ファイル 1 宣言にすると private を internal に広げることになり、ファイル名も型の名前とは一致しない。
   - one_declaration_per_file
