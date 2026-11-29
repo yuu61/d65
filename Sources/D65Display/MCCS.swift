@@ -39,7 +39,7 @@ public struct MCCSCapabilities: Sendable, Equatable {
     public init?(_ raw: String) {
         let text = raw
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0")))
-        var fields: [String: String] = [:]
+        var parsed: [String: String] = [:]
         var body = Substring(text)
         if body.hasPrefix("("), body.hasSuffix(")") {
             body = body.dropFirst().dropLast()
@@ -59,23 +59,23 @@ public struct MCCSCapabilities: Sendable, Equatable {
                 let known = Self.knownKeys.filter({ key.hasSuffix($0) }).max(by: { $0.count < $1.count })
             {
                 let prefix = body[index ..< open].trimmingCharacters(in: .whitespaces).dropLast(known.count)
-                if fields["unlabelled"] == nil, !prefix.isEmpty {
-                    fields["unlabelled"] = String(prefix)
+                if parsed["unlabelled"] == nil, !prefix.isEmpty {
+                    parsed["unlabelled"] = String(prefix)
                 }
                 key = known
             }
-            if !key.isEmpty, fields[key] == nil {
-                fields[key] = String(body[body.index(after: open) ..< close])
+            if !key.isEmpty, parsed[key] == nil {
+                parsed[key] = String(body[body.index(after: open) ..< close])
             }
             index = body.index(after: close)
         }
-        guard let vcpField = fields["vcp"] else {
+        guard let vcpField = parsed["vcp"] else {
             return nil
         }
         self.raw = raw
-        self.fields = fields
+        fields = parsed
         vcp = Self.parseVCP(vcpField)
-        commands = Self.hexValues(fields["cmds"] ?? "").map { UInt8(truncatingIfNeeded: $0) }
+        commands = Self.hexValues(parsed["cmds"] ?? "").map { UInt8(truncatingIfNeeded: $0) }
     }
 
     private static func matchingParenthesis(in text: Substring, from open: Substring.Index) -> Substring.Index? {
@@ -99,33 +99,33 @@ public struct MCCSCapabilities: Sendable, Equatable {
     private static func parseVCP(_ text: String) -> [UInt8: [UInt16]] {
         var result: [UInt8: [UInt16]] = [:]
         let characters = Array(text)
-        var i = 0
-        while i < characters.count {
-            guard characters[i].isHexDigit else {
-                i += 1
+        var position = 0
+        while position < characters.count {
+            guard characters[position].isHexDigit else {
+                position += 1
                 continue
             }
             var run = ""
-            while i < characters.count, characters[i].isHexDigit {
-                run.append(characters[i])
-                i += 1
+            while position < characters.count, characters[position].isHexDigit {
+                run.append(characters[position])
+                position += 1
             }
-            var j = i
-            while j < characters.count, characters[j] == " " {
-                j += 1
+            var afterSpaces = position
+            while afterSpaces < characters.count, characters[afterSpaces] == " " {
+                afterSpaces += 1
             }
             var codes = pairs(run)
-            if j < characters.count, characters[j] == "(", let last = codes.popLast() {
+            if afterSpaces < characters.count, characters[afterSpaces] == "(", let last = codes.popLast() {
                 // Values belong to the last code of a run-together token.
                 for code in codes {
                     result[code] = result[code] ?? []
                 }
                 let substring = Substring(text)
-                let open = substring.index(substring.startIndex, offsetBy: j)
+                let open = substring.index(substring.startIndex, offsetBy: afterSpaces)
                 let close = matchingParenthesis(in: substring, from: open) ?? substring.endIndex
                 let inner = substring[substring.index(after: open) ..< close]
                 result[last] = hexValues(String(inner))
-                i = substring.distance(from: substring.startIndex, to: close) + 1
+                position = substring.distance(from: substring.startIndex, to: close) + 1
                 codes = []
             }
             for code in codes {
@@ -146,7 +146,7 @@ public struct MCCSCapabilities: Sendable, Equatable {
 
     /// Hex values separated by spaces; nested parentheses are flattened, run-together pairs split.
     private static func hexValues(_ text: String) -> [UInt16] {
-        text.split(whereSeparator: { !$0.isHexDigit }).flatMap { token -> [UInt16] in
+        text.split { !$0.isHexDigit }.flatMap { token -> [UInt16] in
             token.count <= 2 ? [UInt16(token, radix: 16)].compactMap(\.self) : pairs(String(token)).map(UInt16.init)
         }
     }

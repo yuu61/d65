@@ -29,8 +29,8 @@ public struct Chromaticity: Codable, Hashable, Sendable {
     /// CIE 2015 coordinates require an observer-specific CCT calculation.
     /// Good to roughly ±2 K near the Planckian locus for typical display whites.
     public func correlatedColorTemperature() -> Double {
-        let n = (x - 0.3320) / (0.1858 - y)
-        return 437 * pow(n, 3) + 3_601 * pow(n, 2) + 6_861 * n + 5_517
+        let inverseSlope = (x - 0.3320) / (0.1858 - y)
+        return 437 * pow(inverseSlope, 3) + 3_601 * pow(inverseSlope, 2) + 6_861 * inverseSlope + 5_517
     }
 }
 

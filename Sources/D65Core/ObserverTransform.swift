@@ -30,7 +30,8 @@ public struct PrimarySpectra: Codable, Sendable, Equatable {
                 "A \(step) nm step is too coarse; use 10 nm or finer."
 
             case let .insufficientRange(range):
-                "The data covers \(Int(range.lowerBound))–\(Int(range.upperBound)) nm; it must cover at least 400–700 nm."
+                "The data covers \(Int(range.lowerBound))–\(Int(range.upperBound)) nm; "
+                    + "it must cover at least 400–700 nm."
 
             case let .negativeValue(line):
                 "Line \(line) has a negative power; zero or positive values only."
@@ -66,9 +67,9 @@ public struct PrimarySpectra: Codable, Sendable, Equatable {
         guard step <= 10 else {
             throw ImportError.stepTooCoarse(step)
         }
-        let range = wavelengths[0] ... wavelengths[wavelengths.count - 1]
-        guard range.lowerBound <= 400, range.upperBound >= 700 else {
-            throw ImportError.insufficientRange(range)
+        let covered = wavelengths[0] ... wavelengths[wavelengths.count - 1]
+        guard covered.lowerBound <= 400, covered.upperBound >= 700 else {
+            throw ImportError.insufficientRange(covered)
         }
         for (name, values) in [("red", red), ("green", green), ("blue", blue)]
             where !values.contains(where: { $0 > 0 })
@@ -85,16 +86,17 @@ public struct PrimarySpectra: Codable, Sendable, Equatable {
     /// Lines of `wavelength,red,green,blue` (comma, tab or space separated). Lines starting with
     /// `#` and a non-numeric header row are skipped.
     public init(csv text: String, source: String) throws {
-        var wavelengths: [Double] = [], red: [Double] = [], green: [Double] = [], blue: [Double] = []
+        var wavelengthColumn: [Double] = [], redColumn: [Double] = []
+        var greenColumn: [Double] = [], blueColumn: [Double] = []
         for (index, raw) in text.split(whereSeparator: \.isNewline).enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") {
                 continue
             }
-            let fields = line.split(whereSeparator: { $0 == "," || $0 == "\t" || $0 == " " || $0 == ";" })
+            let fields = line.split { $0 == "," || $0 == "\t" || $0 == " " || $0 == ";" }
                 .map(String.init)
             let values = fields.compactMap(Double.init)
-            if wavelengths.isEmpty, values.count != fields.count {
+            if wavelengthColumn.isEmpty, values.count != fields.count {
                 continue
             } // header
             guard
@@ -106,15 +108,21 @@ public struct PrimarySpectra: Codable, Sendable, Equatable {
             guard values[1...].allSatisfy({ $0 >= 0 }) else {
                 throw ImportError.negativeValue(line: index + 1)
             }
-            wavelengths.append(values[0])
-            red.append(values[1])
-            green.append(values[2])
-            blue.append(values[3])
+            wavelengthColumn.append(values[0])
+            redColumn.append(values[1])
+            greenColumn.append(values[2])
+            blueColumn.append(values[3])
         }
-        guard !wavelengths.isEmpty else {
+        guard !wavelengthColumn.isEmpty else {
             throw ImportError.noRows
         }
-        try self.init(wavelengths: wavelengths, red: red, green: green, blue: blue, source: source)
+        try self.init(
+            wavelengths: wavelengthColumn,
+            red: redColumn,
+            green: greenColumn,
+            blue: blueColumn,
+            source: source,
+        )
     }
 
     /// Linear interpolation onto the CIE 1 nm grid; zero outside the measured range.
@@ -127,8 +135,8 @@ public struct PrimarySpectra: Codable, Sendable, Equatable {
         let position = (nanometres - wavelengths[0]) / step
         let lower = min(Int(position.rounded(.down)), wavelengths.count - 1)
         let upper = min(lower + 1, wavelengths.count - 1)
-        let t = position - Double(lower)
-        return values[lower] * (1 - t) + values[upper] * t
+        let fraction = position - Double(lower)
+        return values[lower] * (1 - fraction) + values[upper] * fraction
     }
 }
 
@@ -173,15 +181,15 @@ public enum ObserverTransform {
     }
 
     /// `XYZ_to = matrix · XYZ_from` for this display.
-    public static func matrix(from: Observer, to: Observer, spectra: PrimarySpectra) throws -> Matrix3x3 {
-        guard from != to else {
+    public static func matrix(from: Observer, to destination: Observer, spectra: PrimarySpectra) throws -> Matrix3x3 {
+        guard from != destination else {
             return .identity
         }
         let source = try primaryMatrix(spectra, observer: from)
         guard let inverse = source.inverted() else {
             throw TransformError.degeneratePrimaries
         }
-        return try primaryMatrix(spectra, observer: to).multiplied(by: inverse)
+        return try primaryMatrix(spectra, observer: destination).multiplied(by: inverse)
     }
 
     /// The chromaticity, in the probe's observer, this display's white must have for `viewer` to see D65.
