@@ -1,7 +1,6 @@
 #if os(macOS)
 import CoreGraphics
 import D65Display
-import Foundation
 import IOKit
 
 @_silgen_name("IOAVServiceCreateWithService")

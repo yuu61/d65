@@ -1,5 +1,4 @@
 import AppKit
-import D65Agent
 import D65Calibration
 import D65Core
 import D65Desktop
@@ -7,7 +6,6 @@ import D65Display
 import D65Host
 import D65MacRuntime
 import Observation
-import SwiftUI
 
 enum Accessibility {
     static func announce(_ text: String) {
@@ -91,10 +89,6 @@ final class SessionModel: ObservableObject {
         set { flow.comparing = newValue }
     }
 
-    var monitorSettings: [String: UInt16] {
-        flow.monitorSettings
-    }
-
     var probe: ProbeIdentity? {
         flow.probe
     }
@@ -113,10 +107,6 @@ final class SessionModel: ObservableObject {
 
     var patchIndex: Int {
         flow.patchIndex
-    }
-
-    var phase: String {
-        flow.phase
     }
 
     var passes: [CorrectionPass] {
@@ -151,20 +141,8 @@ final class SessionModel: ObservableObject {
         flow.spectra
     }
 
-    var targetConfiguration: CalibrationConfiguration {
-        flow.targetConfiguration
-    }
-
     var whiteTarget: Chromaticity? {
         flow.whiteTarget
-    }
-
-    var patchCount: Int {
-        flow.patchCount
-    }
-
-    var secondsRemaining: Int {
-        flow.secondsRemaining
     }
 
     init(agent: AgentModel) {

@@ -1,5 +1,3 @@
-import Foundation
-
 /// An online display as the agent and the session flow choose, label and key it.
 /// Each platform fills it from its own display list.
 public struct DisplayInfo: Identifiable, Hashable, Sendable {

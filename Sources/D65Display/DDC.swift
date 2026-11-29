@@ -1,4 +1,3 @@
-import D65Core
 import Foundation
 
 // DDC/CI protocol, ported from MonitorControl's Arm64DDC (MIT).

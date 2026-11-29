@@ -1,8 +1,6 @@
 import AppKit
 import D65Agent
 import D65Calibration
-import D65Core
-import D65Desktop
 import D65Display
 import D65MacRuntime
 import Observation
@@ -136,30 +134,6 @@ final class AgentModel: ObservableObject {
     /// Reset the system ColorSync tables, for the one state where D65 can't vouch for the display.
     func resetDisplayColours() {
         core.resetDisplayColours()
-    }
-
-    // MARK: Session hand-off
-
-    /// The engine must capture the display's original table, so any held correction steps aside.
-    func prepareForCalibration(identity: String) async {
-        await core.prepareForCalibration(identity: identity)
-    }
-
-    func preview(_ record: ExperimentRecord) {
-        core.preview(record)
-    }
-
-    func compareDuringReview(original: Bool, identity: String) {
-        core.compare(original: original, identity: identity)
-    }
-
-    func keep(_ record: ExperimentRecord) {
-        core.keep(record)
-    }
-
-    /// Drop any preview and return the display to its stored correction, if it has one.
-    func finishCalibration() {
-        _ = core.finishCalibration()
     }
 
     /// Returns how many displays could not be restored.

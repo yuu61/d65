@@ -1,5 +1,4 @@
 import D65Display
-import Foundation
 
 public enum AgentLogLevel: Sendable {
     /// Per-poll detail.

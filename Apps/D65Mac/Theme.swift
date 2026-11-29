@@ -18,10 +18,6 @@ enum Format {
         }
         return "≈\((Int((value / 10).rounded()) * 10).formatted()) K"
     }
-
-    static func relative(_ date: Date) -> String {
-        date.formatted(.relative(presentation: .named))
-    }
 }
 
 /// One motion vocabulary for both apps (after hairline's two clocks). A discrete change, such as a

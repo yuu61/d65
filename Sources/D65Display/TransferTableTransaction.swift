@@ -1,5 +1,4 @@
 import D65Core
-import Foundation
 
 public protocol TransferTableBackend: Sendable {
     func probe() throws -> DisplayTransferSnapshot

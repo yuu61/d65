@@ -1,6 +1,5 @@
 import D65Core
 import D65Display
-import Foundation
 
 /// Holds one display's correction after a session, outside the engine.
 ///

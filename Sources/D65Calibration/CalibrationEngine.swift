@@ -1,6 +1,8 @@
 import D65Core
 import D65Display
 import D65Measurement
+
+// swiftlint:disable:next unused_import - macOS finds log and hypot without it; Windows does not
 import Foundation
 
 /// One serialized workflow shared by CLI and app. Hardware/network/UI are injected boundaries.

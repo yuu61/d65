@@ -74,7 +74,12 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
             "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
           unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
-          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/package.log" Sources Tests
+          # Not the Windows-only code (Sources/D65WindowsRuntime, Apps/D65Windows) or the CLI, which mixes
+          # macOS and Windows branches: SourceKit crashes on the Windows branches when it rechecks their imports.
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/package.log" \
+            Sources/D65Agent Sources/D65Calibration Sources/D65Core Sources/D65Desktop Sources/D65Display \
+            Sources/D65Host Sources/D65Link Sources/D65MacRuntime Sources/D65Measurement Sources/D65ProbeSupport \
+            Tests
 
   windows:
     name: Windows host

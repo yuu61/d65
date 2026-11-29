@@ -1,5 +1,3 @@
-import Foundation
-
 public enum AdjustmentError: Error, Sendable {
     case unavailable, writeFailed, unverified
     case notAccepted(DDCValue)

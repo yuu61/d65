@@ -5,7 +5,6 @@ import D65Agent
 import D65Calibration
 import D65Core
 import D65Display
-import Foundation
 
 /// The Mac's displays as D65 sees them: which are online, which one to calibrate, and what their
 /// monitors report over DDC/CI.
