@@ -199,11 +199,13 @@ final class SessionFlowTests: XCTestCase {
     private lazy var host = FakeHost(journal: journal)
     private var cues: [SessionCue] = []
 
-    override func setUp() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func setUp() async throws {
         cues = []
     }
 
-    override func tearDown() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
     }
 

@@ -213,12 +213,14 @@ final class CorrectionAgentTests: XCTestCase {
     private let platform = FakePlatform()
     private lazy var store = CorrectionStore(url: directory.appendingPathComponent("Corrections.json"))
 
-    override func setUp() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func setUp() async throws {
         platform.displays = [k27]
         platform.setReading(.values(["contrast": 50, "preset": 5]), for: k27.id)
     }
 
-    override func tearDown() async {
+    // swiftlint:disable:next unneeded_throws_rethrows - overrides a throwing @objc XCTest method
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: directory)
     }
 
