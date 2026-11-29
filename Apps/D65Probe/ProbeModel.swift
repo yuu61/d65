@@ -1,6 +1,5 @@
 import Combine
 import D65Core
-import D65Link
 import D65Measurement
 import D65ProbeSupport
 import UIKit
@@ -65,11 +64,12 @@ final class ProbeModel: ObservableObject {
     private var demoSession = true
     #endif
 
+    // Created in this order, as before the link-event handlers moved to their own file.
     let link = LinkClient()
+    let stillness = StillnessMonitor()
     let alignment = TrueDepthAlignmentAssist()
     let haptics: ProbeHaptics
 
-    private let stillness = StillnessMonitor()
     private var sensor: ProbeSensor?
 
     /// Seconds per guide page when the guide pages itself; only the Debug demo sets it.

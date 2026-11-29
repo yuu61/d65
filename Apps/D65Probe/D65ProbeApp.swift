@@ -1,6 +1,3 @@
-import D65Core
-import D65Link
-import D65ProbeSupport
 import SwiftUI
 
 /// Same visual language as the Mac: neutral surfaces, one accent, the ring-and-dot mark.
