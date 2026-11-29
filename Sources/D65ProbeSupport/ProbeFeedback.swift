@@ -1,145 +1,6 @@
 import D65Measurement
 import Foundation
 
-public enum ProbeHapticStrength: String, CaseIterable, Sendable {
-    case off = "off"
-    case subtle = "subtle"
-    case clear = "clear"
-
-    public var label: String {
-        switch self {
-        case .off:
-            "Off"
-
-        case .subtle:
-            "Subtle"
-
-        case .clear:
-            "Clear"
-        }
-    }
-
-    /// Maps a cue's relative weight (0.04–0.16) onto intensities a Taptic Engine actually renders:
-    /// transients below about 0.25 are lost against a hand or a desk, which made the first tuning silent.
-    func intensity(_ weight: Double) -> Double {
-        switch self {
-        case .off:
-            0
-
-        case .subtle:
-            0.25 + 1.6 * weight
-
-        case .clear:
-            0.45 + 2.6 * weight
-        }
-    }
-}
-
-/// Discrete events, not a continuous distance/motion signal.
-public enum ProbeHapticCue: Sendable, Hashable, CaseIterable {
-    case connected, disconnected, placement
-    case alignmentStarted, surfaceFound, surfaceLevel, alignmentNear, alignmentFinished, alignmentUnavailable
-    case measurementStarted, verification
-    case success, confirmed, measurementComplete, rejected, failure, refused, cancelled, selection
-
-    /// One transient of a cue: its start in seconds, its relative weight and its relative sharpness.
-    private struct Tap {
-        let time: Double, weight: Double, sharpness: Double
-
-        init(_ time: Double, _ weight: Double, _ sharpness: Double) {
-            self.time = time
-            self.weight = weight
-            self.sharpness = sharpness
-        }
-    }
-
-    public var isTerminal: Bool {
-        switch self {
-        case .success, .confirmed, .measurementComplete, .rejected, .failure, .refused, .cancelled:
-            true
-
-        default:
-            false
-        }
-    }
-
-    public func plan(strength: ProbeHapticStrength) -> ProbeHapticPlan {
-        let values: [Tap] = switch self {
-        case .connected:
-            [Tap(0, 0.08, 0.2), Tap(0.075, 0.13, 0.25)]
-
-        case .disconnected:
-            [Tap(0, 0.13, 0.2), Tap(0.14, 0.08, 0.15)]
-
-        case .placement:
-            [Tap(0, 0.09, 0.2)]
-
-        case .alignmentStarted:
-            [Tap(0, 0.06, 0.15)]
-
-        case .surfaceFound:
-            [Tap(0, 0.065, 0.12)]
-
-        case .surfaceLevel:
-            [Tap(0, 0.07, 0.15), Tap(0.055, 0.09, 0.2)]
-
-        case .alignmentNear:
-            [Tap(0, 0.085, 0.2)]
-
-        case .alignmentFinished:
-            [Tap(0, 0.12, 0.25)]
-
-        case .alignmentUnavailable:
-            [Tap(0, 0.10, 0.12)]
-
-        case .measurementStarted:
-            [Tap(0, 0.12, 0.22), Tap(0.065, 0.14, 0.28)]
-
-        case .verification:
-            [Tap(0, 0.08, 0.20), Tap(0.055, 0.08, 0.20)]
-
-        case .success:
-            [Tap(0, 0.16, 0.3), Tap(0.11, 0.12, 0.22)]
-
-        case .confirmed:
-            [Tap(0, 0.11, 0.22), Tap(0.075, 0.11, 0.22)]
-
-        case .measurementComplete:
-            [Tap(0, 0.10, 0.16)]
-
-        case .rejected, .refused:
-            [Tap(0, 0.12, 0.18), Tap(0.15, 0.08, 0.12)]
-
-        case .failure:
-            [Tap(0, 0.14, 0.20), Tap(0.10, 0.10, 0.16), Tap(0.22, 0.08, 0.12)]
-
-        case .cancelled:
-            [Tap(0, 0.08, 0.12)]
-
-        case .selection:
-            [Tap(0, 0.055, 0.18)]
-        }
-        return ProbeHapticPlan(cue: self, pulses: values.map { tap in
-            // A little sharpness keeps short taps crisp instead of a dull thud.
-            .init(time: tap.time, intensity: strength.intensity(tap.weight), sharpness: 0.3 + 0.8 * tap.sharpness)
-        })
-    }
-}
-
-public struct ProbeHapticPlan: Sendable, Equatable {
-    public struct Pulse: Sendable, Equatable {
-        public let time: Double, intensity: Double, sharpness: Double
-    }
-
-    public let cue: ProbeHapticCue
-    public let pulses: [Pulse]
-
-    /// Conservative tail for transient playback, including the UIKit fallback.
-    public var duration: Double {
-        (pulses.last?.time ?? 0) + 0.08
-    }
-}
-
 /// Testable haptic timing/measurement policy. Times are monotonic seconds supplied by the adapter.
 public struct ProbeFeedbackPolicy: Sendable {
     public var strength: ProbeHapticStrength
@@ -237,23 +98,10 @@ public struct ProbeFeedbackPolicy: Sendable {
             return nil
         }
         if reading.status == .starting {
-            guard !alignmentActive else {
-                return nil
-            }
-            alignmentActive = true
-            alignmentCues.removeAll()
-            reliableSince = nil
-            levelSince = nil
-            nearSince = nil
-            missingSince = nil
-            return request(.alignmentStarted, at: now)
+            return beginAlignment(at: now)
         }
         if reading.status == .finished || reading.status == .unavailable {
-            guard alignmentActive else {
-                return nil
-            }
-            alignmentActive = false
-            return request(reading.status == .finished ? .alignmentFinished : .alignmentUnavailable, at: now)
+            return endAlignment(reading.status, at: now)
         }
         guard alignmentActive, active, strength != .off, !playbackInFlight, now >= quietUntil else {
             return nil
@@ -262,53 +110,99 @@ public struct ProbeFeedbackPolicy: Sendable {
             reading.status == .estimate, let distance = reading.distanceMeters, let tilt = reading.tiltDegrees,
             distance.isFinite, tilt.isFinite, distance >= 0.20, distance <= 1.5, (0 ... 65).contains(tilt)
         {
-            missingSince = nil
-            reliableSince = reliableSince ?? now
-            if tilt <= 3 {
-                levelSince = levelSince ?? now
-            } else if tilt >= 6 {
-                levelSince = nil
-            }
-            if distance <= 0.30 {
-                nearSince = nearSince ?? now
-            } else if distance >= 0.35 {
-                nearSince = nil
-            }
-            let cue: ProbeHapticCue? = if
-                let levelSince, now - levelSince >= 0.6,
-                !alignmentCues.contains(.surfaceLevel)
-            {
-                .surfaceLevel
-            } else if let nearSince, now - nearSince >= 0.6, !alignmentCues.contains(.alignmentNear) {
-                .alignmentNear
-            } else if
-                let reliableSince, now - reliableSince >= 0.6,
-                !alignmentCues.contains(.surfaceFound)
-            {
-                .surfaceFound
-            } else {
-                nil
-            }
-            if let cue, let plan = request(cue, at: now) {
-                alignmentCues.insert(cue)
-                // A stronger milestone also conveys that a surface was found.
-                if cue == .surfaceLevel || cue == .alignmentNear {
-                    alignmentCues.insert(.surfaceFound)
-                }
-                return plan
-            }
-        } else if reading.status == .noReliableDepth {
-            reliableSince = nil
+            return surfaceEstimated(distance: distance, tilt: tilt, at: now)
+        }
+        if reading.status == .noReliableDepth {
+            return depthMissing(at: now)
+        }
+        return nil
+    }
+
+    /// A new alignment episode: every milestone and timer starts again.
+    private mutating func beginAlignment(at now: Double) -> ProbeHapticPlan? {
+        guard !alignmentActive else {
+            return nil
+        }
+        alignmentActive = true
+        alignmentCues.removeAll()
+        reliableSince = nil
+        levelSince = nil
+        nearSince = nil
+        missingSince = nil
+        return request(.alignmentStarted, at: now)
+    }
+
+    /// The camera has finished or become unavailable: the episode ends with the matching cue.
+    private mutating func endAlignment(
+        _ status: DepthAlignmentReading.Status,
+        at now: Double,
+    ) -> ProbeHapticPlan? {
+        guard alignmentActive else {
+            return nil
+        }
+        alignmentActive = false
+        return request(status == .finished ? .alignmentFinished : .alignmentUnavailable, at: now)
+    }
+
+    /// A usable surface estimate: track how long the surface has been found, level and near, and
+    /// play the first milestone held long enough that hasn't been played this episode.
+    private mutating func surfaceEstimated(distance: Double, tilt: Double, at now: Double) -> ProbeHapticPlan? {
+        missingSince = nil
+        reliableSince = reliableSince ?? now
+        if tilt <= 3 {
+            levelSince = levelSince ?? now
+        } else if tilt >= 6 {
             levelSince = nil
+        }
+        if distance <= 0.30 {
+            nearSince = nearSince ?? now
+        } else if distance >= 0.35 {
             nearSince = nil
-            missingSince = missingSince ?? now
-            if
-                let missingSince, now - missingSince >= 1, !alignmentCues.contains(.alignmentUnavailable),
-                let plan = request(.alignmentUnavailable, at: now)
-            {
-                alignmentCues.insert(.alignmentUnavailable)
-                return plan
+        }
+        let cue = milestone(at: now)
+        if let cue, let plan = request(cue, at: now) {
+            alignmentCues.insert(cue)
+            // A stronger milestone also conveys that a surface was found.
+            if cue == .surfaceLevel || cue == .alignmentNear {
+                alignmentCues.insert(.surfaceFound)
             }
+            return plan
+        }
+        return nil
+    }
+
+    /// The milestone due now, strongest first: level, then near, then found.
+    private func milestone(at now: Double) -> ProbeHapticCue? {
+        if
+            let levelSince, now - levelSince >= 0.6,
+            !alignmentCues.contains(.surfaceLevel)
+        {
+            .surfaceLevel
+        } else if let nearSince, now - nearSince >= 0.6, !alignmentCues.contains(.alignmentNear) {
+            .alignmentNear
+        } else if
+            let reliableSince, now - reliableSince >= 0.6,
+            !alignmentCues.contains(.surfaceFound)
+        {
+            .surfaceFound
+        } else {
+            nil
+        }
+    }
+
+    /// No reliable depth: the surface timers stop, and after a second without depth the
+    /// unavailable cue plays once.
+    private mutating func depthMissing(at now: Double) -> ProbeHapticPlan? {
+        reliableSince = nil
+        levelSince = nil
+        nearSince = nil
+        missingSince = missingSince ?? now
+        if
+            let missingSince, now - missingSince >= 1, !alignmentCues.contains(.alignmentUnavailable),
+            let plan = request(.alignmentUnavailable, at: now)
+        {
+            alignmentCues.insert(.alignmentUnavailable)
+            return plan
         }
         return nil
     }
