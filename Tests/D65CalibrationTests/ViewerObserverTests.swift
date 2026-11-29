@@ -13,10 +13,12 @@ final class ViewerObserverTests: XCTestCase {
         // The probe reports exactly that corrected white after the first pass.
         let record = try await CalibrationEngine().run(
             configuration: configuration,
-            display: MetricFakeDisplayPublic(),
-            probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in target.xyz(luminance: 95) },
-            presenter: MetricFakePresenterPublic(),
-            clock: MetricClockPublic(),
+            boundaries: .init(
+                display: MetricFakeDisplayPublic(),
+                probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in target.xyz(luminance: 95) },
+                presenter: MetricFakePresenterPublic(),
+                clock: MetricClockPublic(),
+            ),
             recorder: MetricRecorderPublic(),
             softwareRevision: "t",
         )
@@ -34,10 +36,12 @@ final class ViewerObserverTests: XCTestCase {
         let display = MetricFakeDisplayPublic()
         let record = try await CalibrationEngine().run(
             configuration: configuration,
-            display: display,
-            probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in .zero },
-            presenter: MetricFakePresenterPublic(),
-            clock: MetricClockPublic(),
+            boundaries: .init(
+                display: display,
+                probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in .zero },
+                presenter: MetricFakePresenterPublic(),
+                clock: MetricClockPublic(),
+            ),
             recorder: MetricRecorderPublic(),
             softwareRevision: "t",
         )

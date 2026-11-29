@@ -142,10 +142,7 @@ public final class CalibrationEngine {
     /// the record, when `recorder` can't store it.
     public func run(
         configuration: CalibrationConfiguration,
-        display: any CalibrationDisplay,
-        probe: any CalibrationProbe,
-        presenter: any PatchPresenter,
-        clock: any CalibrationClock,
+        boundaries: Boundaries,
         recorder: any ExperimentRecorder,
         softwareRevision: String,
     ) async throws -> ExperimentRecord {
@@ -156,20 +153,19 @@ public final class CalibrationEngine {
         state = .idle
         defer { running = false }
         var record = ExperimentRecord(
-            startedAt: clock.now,
+            startedAt: boundaries.clock.now,
             softwareRevision: softwareRevision,
             configuration: configuration,
-            display: display.context,
-            probe: probe.identity,
+            display: boundaries.display.context,
+            probe: boundaries.probe.identity,
         )
-        let boundaries = Boundaries(display: display, probe: probe, presenter: presenter, clock: clock)
         var captured = false
         var baselineWhite: XYZ?
         do {
-            let target = try Self.validatedTarget(of: configuration, for: probe)
+            let target = try Self.validatedTarget(of: configuration, for: boundaries.probe)
             record.whiteTarget = target
             try Task.checkCancellation()
-            try display.begin()
+            try boundaries.display.begin()
             captured = true
             transition(.measuring, record: &record)
             let baseline = try await measureBaseline(target: target, record: &record, boundaries: boundaries)

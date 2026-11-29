@@ -269,10 +269,12 @@ public final class CalibrationService {
         do {
             finished = try await engine.run(
                 configuration: configuration,
-                display: display,
-                probe: probe,
-                presenter: overlay,
-                clock: SystemCalibrationClock(),
+                boundaries: .init(
+                    display: display,
+                    probe: probe,
+                    presenter: overlay,
+                    clock: SystemCalibrationClock(),
+                ),
                 recorder: JSONExperimentRecorder(directory: recordDirectory),
                 softwareRevision: revision,
             )

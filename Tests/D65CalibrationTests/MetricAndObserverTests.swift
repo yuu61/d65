@@ -31,12 +31,14 @@ final class MetricAndObserverTests: XCTestCase {
                 let display = MetricFakeDisplayPublic()
                 let record = try await CalibrationEngine().run(
                     configuration: configuration,
-                    display: display,
-                    probe: MetricFakeProbePublic(observer: observer) { _ in
-                        target.xyz(luminance: 95)
-                    },
-                    presenter: MetricFakePresenterPublic(),
-                    clock: MetricClockPublic(),
+                    boundaries: .init(
+                        display: display,
+                        probe: MetricFakeProbePublic(observer: observer) { _ in
+                            target.xyz(luminance: 95)
+                        },
+                        presenter: MetricFakePresenterPublic(),
+                        clock: MetricClockPublic(),
+                    ),
                     recorder: MetricRecorderPublic(),
                     softwareRevision: "t",
                 )
@@ -71,12 +73,14 @@ final class MetricAndObserverTests: XCTestCase {
         let display = MetricFakeDisplayPublic()
         let record = try await CalibrationEngine().run(
             configuration: configuration,
-            display: display,
-            probe: MetricFakeProbePublic(observer: observer) { index in
-                index == 0 ? halfway : target.xyz(luminance: 93)
-            },
-            presenter: MetricFakePresenterPublic(),
-            clock: MetricClockPublic(),
+            boundaries: .init(
+                display: display,
+                probe: MetricFakeProbePublic(observer: observer) { index in
+                    index == 0 ? halfway : target.xyz(luminance: 93)
+                },
+                presenter: MetricFakePresenterPublic(),
+                clock: MetricClockPublic(),
+            ),
             recorder: MetricRecorderPublic(),
             softwareRevision: "t",
         )
@@ -96,10 +100,12 @@ final class MetricAndObserverTests: XCTestCase {
         let display = MetricFakeDisplayPublic()
         let record = try await CalibrationEngine().run(
             configuration: configuration,
-            display: display,
-            probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in .zero },
-            presenter: MetricFakePresenterPublic(),
-            clock: MetricClockPublic(),
+            boundaries: .init(
+                display: display,
+                probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in .zero },
+                presenter: MetricFakePresenterPublic(),
+                clock: MetricClockPublic(),
+            ),
             recorder: MetricRecorderPublic(),
             softwareRevision: "t",
         )
@@ -126,10 +132,12 @@ final class MetricAndObserverTests: XCTestCase {
         let probe = MetricFakeProbePublic(observer: .cie1931TwoDegree, verification: verification)
         return try await CalibrationEngine().run(
             configuration: configuration,
-            display: display,
-            probe: probe,
-            presenter: MetricFakePresenterPublic(),
-            clock: MetricClockPublic(),
+            boundaries: .init(
+                display: display,
+                probe: probe,
+                presenter: MetricFakePresenterPublic(),
+                clock: MetricClockPublic(),
+            ),
             recorder: MetricRecorderPublic(),
             softwareRevision: "t",
         )

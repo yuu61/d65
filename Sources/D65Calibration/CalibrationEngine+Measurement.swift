@@ -2,12 +2,29 @@ import D65Core
 import D65Measurement
 
 extension CalibrationEngine {
-    /// The injected boundaries one run measures and writes through, as `run` was given them.
-    struct Boundaries {
-        let display: any CalibrationDisplay
-        let probe: any CalibrationProbe
-        let presenter: any PatchPresenter
-        let clock: any CalibrationClock
+    /// The injected boundaries one run measures and writes through.
+    public struct Boundaries {
+        /// The display whose transfer table and controls the run changes and then restores.
+        public let display: any CalibrationDisplay
+        /// The probe that measures each patch.
+        public let probe: any CalibrationProbe
+        /// What shows the patches on the display.
+        public let presenter: any PatchPresenter
+        /// The clock that paces the settling and sampling windows and stamps the record.
+        public let clock: any CalibrationClock
+
+        /// The boundaries for one run.
+        public init(
+            display: any CalibrationDisplay,
+            probe: any CalibrationProbe,
+            presenter: any PatchPresenter,
+            clock: any CalibrationClock,
+        ) {
+            self.display = display
+            self.probe = probe
+            self.presenter = presenter
+            self.clock = clock
+        }
     }
 
     /// The white measured at the start of a run, net of the ambient light, and that ambient light,

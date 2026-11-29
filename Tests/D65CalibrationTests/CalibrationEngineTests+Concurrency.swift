@@ -49,10 +49,12 @@ extension CalibrationEngineTests {
         let task = Task { @MainActor in
             try await fixture.engine.run(
                 configuration: .init(mode: .gammaTest),
-                display: fixture.display,
-                probe: fixture.probe,
-                presenter: fixture.presenter,
-                clock: clock,
+                boundaries: .init(
+                    display: fixture.display,
+                    probe: fixture.probe,
+                    presenter: fixture.presenter,
+                    clock: clock,
+                ),
                 recorder: fixture.recorder,
                 softwareRevision: "test",
             )
@@ -72,10 +74,12 @@ extension CalibrationEngineTests {
         let task = Task { @MainActor in
             try await fixture.engine.run(
                 configuration: .init(),
-                display: fixture.display,
-                probe: fixture.probe,
-                presenter: fixture.presenter,
-                clock: clock,
+                boundaries: .init(
+                    display: fixture.display,
+                    probe: fixture.probe,
+                    presenter: fixture.presenter,
+                    clock: clock,
+                ),
                 recorder: fixture.recorder,
                 softwareRevision: "test",
             )

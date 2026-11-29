@@ -23,10 +23,12 @@ final class Fixture {
     func run(_ configuration: CalibrationConfiguration) async throws -> ExperimentRecord {
         try await engine.run(
             configuration: configuration,
-            display: display,
-            probe: probe,
-            presenter: presenter,
-            clock: ImmediateClock(),
+            boundaries: .init(
+                display: display,
+                probe: probe,
+                presenter: presenter,
+                clock: ImmediateClock(),
+            ),
             recorder: recorder,
             softwareRevision: "test-revision",
         )
