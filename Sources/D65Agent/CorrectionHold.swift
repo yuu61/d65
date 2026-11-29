@@ -105,9 +105,9 @@ public final class CorrectionHold {
 
     private func writeGains(_ gains: RGBGains, gamma: Double) throws {
         if transaction == nil {
-            let transaction = TransferTableTransaction(backend: backend)
-            try transaction.begin()
-            self.transaction = transaction
+            let started = TransferTableTransaction(backend: backend)
+            try started.begin()
+            transaction = started
         }
         try transaction?.setCumulativeGains(gains, gamma: gamma)
     }

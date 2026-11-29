@@ -35,10 +35,10 @@ public final class JournaledTransferTable: TransferTableBackend, @unchecked Send
     }
 
     public func restore(_ snapshot: DisplayTransferSnapshot) throws {
-        let original = lock.withLock { self.original }
+        let captured = lock.withLock { self.original }
         if
-            let original, original.red == snapshot.red, original.green == snapshot.green,
-            original.blue == snapshot.blue
+            let captured, captured.red == snapshot.red, captured.green == snapshot.green,
+            captured.blue == snapshot.blue
         {
             try inner.restore(snapshot)
             // The display is restored; a record left behind reads as superseded next time, so this
@@ -46,8 +46,8 @@ public final class JournaledTransferTable: TransferTableBackend, @unchecked Send
             try? journal.clear(identity: identity)
         } else {
             // Write-ahead: if the process dies after the write, the next run still knows the original.
-            let recorded: DisplayTransferSnapshot = if let original {
-                original
+            let recorded: DisplayTransferSnapshot = if let captured {
+                captured
             } else {
                 try inner.probe()
             }

@@ -245,18 +245,18 @@ public struct CalibrationConfiguration: Codable, Sendable {
 
     /// Records written before metrics and observers existed decode as CIEDE2000 and CIE 1931 2°.
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        mode = try c.decode(CalibrationMode.self, forKey: .mode)
-        settlingSeconds = try c.decode(Double.self, forKey: .settlingSeconds)
-        samplingSeconds = try c.decode(Double.self, forKey: .samplingSeconds)
-        minimumSamples = try c.decode(Int.self, forKey: .minimumSamples)
-        maximumPasses = try c.decode(Int.self, forKey: .maximumPasses)
-        targetDeltaE = try c.decode(Double.self, forKey: .targetDeltaE)
-        gate = try c.decode(QualityGate.self, forKey: .gate)
-        metric = try c.decodeIfPresent(WhiteErrorMetric.self, forKey: .metric) ?? .ciede2000
-        observer = try c.decodeIfPresent(Observer.self, forKey: .observer) ?? .cie1931TwoDegree
-        viewerObserver = try c.decodeIfPresent(Observer.self, forKey: .viewerObserver)
-        primarySpectra = try c.decodeIfPresent(PrimarySpectra.self, forKey: .primarySpectra)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try container.decode(CalibrationMode.self, forKey: .mode)
+        settlingSeconds = try container.decode(Double.self, forKey: .settlingSeconds)
+        samplingSeconds = try container.decode(Double.self, forKey: .samplingSeconds)
+        minimumSamples = try container.decode(Int.self, forKey: .minimumSamples)
+        maximumPasses = try container.decode(Int.self, forKey: .maximumPasses)
+        targetDeltaE = try container.decode(Double.self, forKey: .targetDeltaE)
+        gate = try container.decode(QualityGate.self, forKey: .gate)
+        metric = try container.decodeIfPresent(WhiteErrorMetric.self, forKey: .metric) ?? .ciede2000
+        observer = try container.decodeIfPresent(Observer.self, forKey: .observer) ?? .cie1931TwoDegree
+        viewerObserver = try container.decodeIfPresent(Observer.self, forKey: .viewerObserver)
+        primarySpectra = try container.decodeIfPresent(PrimarySpectra.self, forKey: .primarySpectra)
     }
 
     /// The white to steer to, in the probe's observer: D65 itself, or the white the viewer sees as D65.

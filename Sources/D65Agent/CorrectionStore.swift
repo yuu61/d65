@@ -113,11 +113,11 @@ public enum StaleReason: Sendable, Equatable {
 
     public var description: String {
         switch self {
-        case let .modeChanged(_, to):
-            "measured in another mode (now \(to))"
+        case let .modeChanged(_, current):
+            "measured in another mode (now \(current))"
 
-        case let .settingChanged(name, from, to):
-            "\(name) \(from) → \(to)"
+        case let .settingChanged(name, from, current):
+            "\(name) \(from) → \(current)"
         }
     }
 }
@@ -162,10 +162,9 @@ public final class CorrectionStore {
 
     /// Keep `correction`, replacing the one stored for the same display and mode, and write the file.
     public func save(_ correction: StoredCorrection) throws {
-        corrections
-            .removeAll {
-                $0.displayIdentity == correction.displayIdentity && $0.modeSignature == correction.modeSignature
-            }
+        corrections.removeAll { stored in
+            stored.displayIdentity == correction.displayIdentity && stored.modeSignature == correction.modeSignature
+        }
         corrections.append(correction)
         try write()
     }

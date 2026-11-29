@@ -174,8 +174,8 @@ public final class CorrectionAgent {
         guard holdsDisplays else {
             rows = platform.onlineDisplays().map { display in
                 let correction = store.correction(for: display.identity, modeSignature: display.modeSignature)
-                let verdict = correction.map {
-                    $0.check(
+                let verdict = correction.map { stored in
+                    stored.check(
                         modeSignature: display.modeSignature,
                         monitor: platform.monitorReading(displayID: display.id),
                     )
@@ -309,9 +309,9 @@ public final class CorrectionAgent {
             return nil
         }
         log(.debug, .ddc, "polling guarded settings on \(targets.count) display(s)")
-        let platform = platform
+        let agentPlatform = platform
         return Task.detached(priority: .utility) { [weak self] in
-            let results = Self.read(targets, from: platform)
+            let results = Self.read(targets, from: agentPlatform)
             await self?.apply(results)
         }
     }
@@ -362,10 +362,10 @@ public final class CorrectionAgent {
         if values.isEmpty {
             log(.info, .ddc, "no DDC/CI controls answered on \(display.name)")
         } else {
-            let summary = values.sorted { $0.key.title < $1.key.title }
+            let readout = values.sorted { $0.key.title < $1.key.title }
                 .map { "\($0.key.title) \($0.value.current)/\($0.value.maximum)" }
                 .joined(separator: ", ")
-            log(.info, .ddc, "read \(display.name): \(summary)")
+            log(.info, .ddc, "read \(display.name): \(readout)")
         }
         hardwareControls[display.identity] = HardwareControls(values: values)
     }

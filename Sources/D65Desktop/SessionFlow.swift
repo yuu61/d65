@@ -193,9 +193,9 @@ public final class SessionFlow {
         }
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
-            let spectra = try PrimarySpectra(csv: text, source: url.lastPathComponent)
-            _ = try ObserverTransform.primaryMatrix(spectra, observer: .cie1931TwoDegree)
-            try spectraStore.save(spectra, for: display.identity)
+            let imported = try PrimarySpectra(csv: text, source: url.lastPathComponent)
+            _ = try ObserverTransform.primaryMatrix(imported, observer: .cie1931TwoDegree)
+            try spectraStore.save(imported, for: display.identity)
             spectraError = nil
             logger.log(.notice, .store, "imported primary spectra for \(display.name)")
         } catch let error as PrimarySpectra.ImportError {
@@ -240,9 +240,9 @@ public final class SessionFlow {
             monitorSettings = [:]
             return nil
         }
-        let platform = platform
+        let agentPlatform = platform
         return Task.detached(priority: .userInitiated) { [weak self] in
-            let settings = Self.readableSettings(platform.monitorReading(displayID: id))
+            let settings = Self.readableSettings(agentPlatform.monitorReading(displayID: id))
             await self?.applyMonitorSettings(settings, for: id)
         }
     }
@@ -256,10 +256,10 @@ public final class SessionFlow {
         notice = nil
         if service == nil {
             do {
-                let service = try makeService()
-                service.onEvent = { [weak self] event in self?.handle(event) }
-                service.start()
-                self.service = service
+                let created = try makeService()
+                created.onEvent = { [weak self] event in self?.handle(event) }
+                created.start()
+                service = created
                 logger.log(.info, .session, "calibration service starting (revision \(softwareRevision))")
             } catch {
                 notice = "D65 can’t listen on the local network: \(error.localizedDescription)"
@@ -299,9 +299,9 @@ public final class SessionFlow {
         session starting on \(display.name): \(configuration.mode.rawValue), \
         \(configuration.metric.label), viewer \(viewer.rawValue)
         """)
-        let keeper = keeper
+        let correctionKeeper = keeper
         let start = Task { [weak self] in
-            await keeper.prepareForCalibration(identity: display.identity)
+            await correctionKeeper.prepareForCalibration(identity: display.identity)
             guard let self, !Task.isCancelled, step == .measure else {
                 return
             }
@@ -370,9 +370,9 @@ public final class SessionFlow {
     public func shutdown() async {
         calibrationStart?.cancel()
         calibrationStart = nil
-        let service = service
-        self.service = nil
-        if service != nil {
+        let stopping = service
+        service = nil
+        if stopping != nil {
             logger.log(.info, .session, "calibration service stopping")
         }
         comparing = false
@@ -381,7 +381,7 @@ public final class SessionFlow {
         record = nil
         summary = nil
         notice = nil
-        await service?.stop()
+        await stopping?.stop()
         // After the engine has restored: drop an undecided preview, give the display back its stored correction.
         keeper.finishCalibration()
     }
@@ -484,16 +484,16 @@ public final class SessionFlow {
         case let .finished(record, saveError):
             self.record = record
             self.saveError = saveError
-            let summary = SessionSummary(record: record)
-            self.summary = summary
-            if summary.canKeep {
+            let verdict = SessionSummary(record: record)
+            summary = verdict
+            if verdict.canKeep {
                 keeper.preview(record)
             } else {
                 keeper.finishCalibration()
             }
             step = .review
             onCue?(.bringToFront)
-            onCue?(.announce(summary.title))
+            onCue?(.announce(verdict.title))
 
         case let .runFailed(text):
             keeper.finishCalibration()

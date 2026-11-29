@@ -203,14 +203,14 @@ public final class CalibrationService {
 
     /// Show the placement patch on `displayID` and stream preview readings until a run starts.
     public func beginPlacement(displayID: UInt32) {
-        guard let probe, task == nil, let presenter = presenter(for: displayID) else {
+        guard let probe, task == nil, let overlay = presenter(for: displayID) else {
             return
         }
         let id = UUID()
         placementID = id
         placement = PlacementMonitor()
         alignment.reset()
-        presenter.showPlacement(probeModel: probe.identity.model, hint: Self.hint(for: .waiting))
+        overlay.showPlacement(probeModel: probe.identity.model, hint: Self.hint(for: .waiting))
         probe.send(.placementRequest(sessionID: id))
         placementTimer?.invalidate()
         placementTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -267,25 +267,24 @@ public final class CalibrationService {
             onEvent?(.runFailed("The display is no longer available."))
             return
         }
-        guard let presenter = presenter(for: displayID)
-        else {
+        guard let overlay = presenter(for: displayID) else {
             onEvent?(.runFailed("The display is no longer available."))
             return
         }
-        presenter.showsProgress = showsProgressOnPatches
+        overlay.showsProgress = showsProgressOnPatches
 
-        engine.onProgress = { [weak self, weak presenter] progress in
+        engine.onProgress = { [weak self, weak overlay] progress in
             self?.onEvent?(.progress(progress))
             switch progress {
             case let .patch(index, total, patch):
-                presenter?.setProgress(
+                overlay?.setProgress(
                     "Measuring \(patch.name) · \(index + 1) of \(total)",
                     fraction: Double(index) / Double(total),
                 )
                 probe.send(.progress(phase: patch.name, fraction: Double(index) / Double(total)))
 
             case let .verifying(pass):
-                presenter?.setProgress("Verifying white · pass \(pass)", fraction: nil)
+                overlay?.setProgress("Verifying white · pass \(pass)", fraction: nil)
                 probe.send(.progress(phase: "pass \(pass)", fraction: 1))
 
             default:
@@ -307,7 +306,7 @@ public final class CalibrationService {
                     configuration: configuration,
                     display: selected,
                     probe: probe,
-                    presenter: presenter,
+                    presenter: overlay,
                     clock: SystemCalibrationClock(),
                     recorder: JSONExperimentRecorder(directory: recordDirectory),
                     softwareRevision: revision,
@@ -316,7 +315,7 @@ public final class CalibrationService {
                 finished = error.record
                 saveError = error.underlying
             } catch {
-                presenter.close()
+                overlay.close()
                 onEvent?(.runFailed(String(describing: error)))
                 return
             }
@@ -342,8 +341,8 @@ public final class CalibrationService {
             reading.state = .moving
             reading.steadyFraction = 0
         }
-        let hint = reading.alignment.map {
-            $0.summary + "\n" + ($0.blocksColourSampling
+        let hint = reading.alignment.map { depth in
+            depth.summary + "\n" + (depth.blocksColourSampling
                 ? "Finish depth alignment on the iPhone before measuring"
                 : Self.hint(for: reading.state))
         } ?? Self.hint(for: reading.state)
