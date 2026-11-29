@@ -214,356 +214,7 @@ struct Plate {
     }
 }
 
-// MARK: Figures
-
-/// One clock per figure page: runs only while the page is shown and something moves.
-private struct FigureCanvas: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var start = Date()
-
-    let active: Bool
-    let draw: (inout GraphicsContext, CGSize, Double, LineInk) -> Void
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !active || reduceMotion)) { timeline in
-            Canvas { context, size in
-                // Under Reduce Motion every figure holds its composed rest pose.
-                let time = reduceMotion ? 1_000 : timeline.date.timeIntervalSince(start)
-                draw(&context, size, time, LineInk(scheme: scheme))
-            }
-        }
-        .aspectRatio(5.0 / 4.0, contentMode: .fit)
-        .onChange(of: active) { _, now in
-            if now {
-                start = Date()
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The ring and the held dot on the screen of a display, with the locus arc behind them.
-/// `held` 0…1 moves the dot along the arc onto the centre; when it arrives the ring turns bright.
-private func drawMark(
-    _ context: GraphicsContext,
-    ink: LineInk,
-    centre: (Double, Double),
-    radius: Double,
-    held: Double,
-    onPlane map: @escaping (Double, Double) -> CGPoint,
-) {
-    func ellipse(_ r: Double, _ middle: (Double, Double)) -> Path {
-        polygon(
-            (0 ..< 64).map { step in
-                let a = Double(step) / 64 * 2 * .pi
-                return map(middle.0 + r * cos(a), middle.1 + r * sin(a))
-            },
-            closed: true,
-        )
-    }
-    // The arc: cool at the lower left, warm at the upper right, through the centre.
-    let arcPoints = stride(from: -1.35, through: 1.35, by: 0.05).map { along -> (Double, Double) in
-        (centre.0 + along * radius * 0.95, centre.1 + along * radius * 0.42 - along * along * radius * 0.12)
-    }
-    let arc = polygon(arcPoints.map(map), closed: false)
-    guard let arcStart = arcPoints.first, let arcEnd = arcPoints.last else {
-        preconditionFailure("The arc is sampled over a range that is never empty.")
-    }
-    let ends = (map(arcStart.0, arcStart.1), map(arcEnd.0, arcEnd.1))
-    var behind = context
-    // Gaps around the ring and the dot put the arc behind the mark, as in the icon.
-    behind.clip(to: Path(CGRect(x: -10_000, y: -10_000, width: 20_000, height: 20_000))
-        .subtracting(ellipse(radius * 1.14, centre).subtracting(ellipse(radius * 0.86, centre)))
-        .subtracting(ellipse(radius * 0.48, centre)))
-    behind.stroke(
-        arc,
-        with: .linearGradient(
-            Gradient(colors: [ink.cool, ink.neutral, ink.warm]),
-            startPoint: ends.0,
-            endPoint: ends.1,
-        ),
-        style: StrokeStyle(lineWidth: 3, lineCap: .round),
-    )
-    context.stroke(ellipse(radius, centre), with: .color(held >= 0.98 ? ink.high : ink.edge), lineWidth: 3)
-    // The dot travels along the arc from the cool side to the centre (offset = 0).
-    let offset = -0.85 * (1 - held)
-    let dot = (centre.0 + offset * radius * 0.95, centre.1 + offset * radius * 0.42 - offset * offset * radius * 0.12)
-    context.fill(ellipse(radius * 0.3, dot), with: .color(held >= 0.98 ? ink.high : ink.edge))
-}
-
-/// The icon's mark, face-on and in the icon's proportions (ring 292, width 60, dot 104, gap 22 on a
-/// 1024 tile; the arc a quadratic through the centre). `held` moves the dot along the arc from the
-/// cool side onto the centre; when it lands the ring takes the bright stroke.
-func drawFrontMark(_ context: GraphicsContext, ink: LineInk, size: CGSize, held: Double, fill: Double) {
-    let unit = min(size.width, size.height) * fill / 292
-    let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-    func p(_ x: Double, _ y: Double) -> CGPoint {
-        CGPoint(x: middle.x + CGFloat(x) * unit, y: middle.y + CGFloat(y) * unit)
-    }
-    // The icon's arc, in y-down coordinates relative to the centre.
-    let start = (-442.0, 262.0), end = (448.0, 8.0), control = (-3.0, -127.0)
-    func arcPoint(_ along: Double) -> CGPoint {
-        let u = 1 - along
-        return p(
-            u * u * start.0 + 2 * u * along * control.0 + along * along * end.0,
-            u * u * start.1 + 2 * u * along * control.1 + along * along * end.1,
-        )
-    }
-    var arc = Path()
-    arc.move(to: arcPoint(0))
-    for step in 1 ... 64 {
-        arc.addLine(to: arcPoint(Double(step) / 64))
-    }
-    func circle(_ r: Double, at centre: CGPoint) -> Path {
-        Path(ellipseIn: CGRect(
-            x: centre.x - CGFloat(r) * unit,
-            y: centre.y - CGFloat(r) * unit,
-            width: CGFloat(2 * r) * unit,
-            height: CGFloat(2 * r) * unit,
-        ))
-    }
-    let ringR = 292.0, ringW = 60.0, dotR = 104.0, gap = 22.0
-    let dotAt = arcPoint(0.5 - 0.32 * (1 - held))
-    var behind = context
-    let mask = circle(ringR + ringW / 2 + gap, at: middle)
-        .subtracting(circle(ringR - ringW / 2 - gap, at: middle))
-        .union(circle(dotR + gap, at: dotAt))
-    behind.clip(to: Path(CGRect(origin: .zero, size: size)).subtracting(mask))
-    behind.stroke(
-        arc,
-        with: .linearGradient(
-            Gradient(stops: [
-                .init(color: ink.cool, location: 0),
-                .init(color: ink.neutral, location: 0.5),
-                .init(color: ink.warm, location: 1),
-            ]),
-            startPoint: arcPoint(0),
-            endPoint: arcPoint(1),
-        ),
-        style: StrokeStyle(lineWidth: CGFloat(26 * unit), lineCap: .round),
-    )
-    let lit = held >= 0.98
-    context.stroke(circle(ringR, at: middle), with: .color(lit ? ink.high : ink.edge), lineWidth: CGFloat(ringW * unit))
-    context.fill(circle(dotR, at: dotAt), with: .color(lit ? ink.high : ink.edge))
-}
-
-/// Page 1: a display, the mark on its screen; the dot settles onto D65.
-struct DisplayFigure: View {
-    let active: Bool
-
-    var body: some View {
-        FigureCanvas(active: active) { context, size, time, ink in
-            let iso = Iso(size: size, scale: 1.3, centre: CGPoint(x: 200, y: 262))
-            // Back to front: foot, neck, screen, mark.
-            Plate(
-                ring: roundedRing(-42, -26, 42, 26, r: 10),
-                inset: roundedRing(-38, -22, 38, 22, r: 8),
-            ) { a, b, depth in
-                iso.p(a, b, depth * 4)
-            }
-            .draw(context, ink, bright: false)
-            Plate(ring: roundedRing(-9, 0, 9, 46, r: 4), inset: []) { a, b, depth in iso.p(a, -2 + depth * 4, b) }
-                .draw(context, ink, bright: false)
-            let screen = { (a: Double, b: Double, depth: Double) in iso.p(a, -6 + depth * 8, b) }
-            Plate(ring: roundedRing(-96, 34, 96, 150, r: 8), inset: roundedRing(-90, 40, 90, 144, r: 5), map: screen)
-                .draw(context, ink, bright: false)
-            let cycle = time.truncatingRemainder(dividingBy: 4.2)
-            let held = cycle < 1.2 ? 0 : LineClock.ease((cycle - 1.2) / LineClock.duration)
-            drawMark(context, ink: ink, centre: (0, 92), radius: 34, held: time > 999 ? 1 : held) { a, b in
-                screen(a, b, 1)
-            }
-        }
-    }
-}
-
-/// Page 2: the phone comes face-down onto the outline; its sensor edge is the bright mark.
-struct PlaceFigure: View {
-    let active: Bool
-
-    var body: some View {
-        FigureCanvas(active: active) { context, size, time, ink in
-            let iso = Iso(size: size, scale: 1.3, centre: CGPoint(x: 200, y: 262))
-            let screen = { (a: Double, b: Double, depth: Double) in iso.p(a, -6 + depth * 8, b) }
-            Plate(ring: roundedRing(-96, 34, 96, 150, r: 8), inset: roundedRing(-90, 40, 90, 144, r: 5), map: screen)
-                .draw(context, ink, bright: false)
-            // The outline: a dashed guide painted on the screen, behind the phone.
-            let outline = polygon(roundedRing(-17, 56, 17, 128, r: 7).map { screen($0.0, $0.1, 1) }, closed: true)
-            context.stroke(outline, with: .color(ink.mid), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
-            // The phone approaches, then rests on the glass (a discrete change: the 700 ms ease).
-            let cycle = time.truncatingRemainder(dividingBy: 4.0)
-            let approach = time > 999 ? 1 : LineClock.ease((cycle - 0.6) / LineClock.duration)
-            let gap = 70 * (1 - approach) + 2
-            let phone = { (a: Double, b: Double, depth: Double) in iso.p(a, 2 + gap + depth * 6, b) }
-            let ring = roundedRing(-15, 58, 15, 126, r: 7)
-            Plate(ring: ring, inset: roundedRing(-12, 61, 12, 123, r: 5), map: phone).draw(context, ink, bright: false)
-            // The sensor sits at the top edge, facing the screen: the one bright mark.
-            let sensor = polygon([phone(-5, 120, 0), phone(5, 120, 0)], closed: false)
-            context.stroke(sensor, with: .color(ink.high), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-        }
-    }
-}
-
-/// Page 3: twelve patches; the one being measured lifts and is lit, its neighbours follow by distance.
-struct PatchesFigure: View {
-    /// A patch's colour in sRGB.
-    private struct Swatch {
-        let r: Double, g: Double, b: Double
-    }
-
-    /// A tile's centre on the ground plane; `sum` orders the tiles from far to near.
-    private struct TilePosition {
-        let x: Double, y: Double, sum: Double
-    }
-
-    private static let colours = [
-        Swatch(r: 0, g: 0, b: 0),
-        Swatch(r: 1, g: 1, b: 1),
-        Swatch(r: 1, g: 0, b: 0),
-        Swatch(r: 0, g: 1, b: 0),
-        Swatch(r: 0, g: 0, b: 1),
-        Swatch(r: 1, g: 1, b: 0),
-        Swatch(r: 0, g: 1, b: 1),
-        Swatch(r: 1, g: 0, b: 1),
-        Swatch(r: 0.2, g: 0.2, b: 0.2),
-        Swatch(r: 0.4, g: 0.4, b: 0.4),
-        Swatch(r: 0.6, g: 0.6, b: 0.6),
-        Swatch(r: 0.8, g: 0.8, b: 0.8),
-    ]
-
-    @State private var touched: Int?
-
-    let active: Bool
-
-    var body: some View {
-        GeometryReader { geometry in
-            FigureCanvas(active: active) { context, size, time, ink in
-                Self.draw(context, size: size, time: time, ink: ink, touched: touched)
-            }
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in touched = Self.tile(at: value.location, in: geometry.size) }
-                .onEnded { _ in touched = nil })
-        }
-        .aspectRatio(5.0 / 4.0, contentMode: .fit)
-    }
-
-    private static func draw(_ context: GraphicsContext, size: CGSize, time: Double, ink: LineInk, touched: Int?) {
-        let iso = Iso(size: size, scale: 1.6, centre: CGPoint(x: 200, y: 180))
-        let current: Int = touched ?? (time > 999 ? 4 : Int(time / 0.9) % 12)
-        let since: Double = touched == nil ? time.truncatingRemainder(dividingBy: 0.9) : 1
-        // Four by three tiles on the ground, painted far to near.
-        let order: [Int] = (0 ..< 12).sorted { tilePosition($0).sum < tilePosition($1).sum }
-        for index in order {
-            let position = tilePosition(index)
-            let x = position.x, y = position.y
-            let distance = Double(abs(index - current))
-            // Stagger by distance (45 ms a step); rest is a gentle dune, never flat.
-            let progress: Double = LineClock.ease((since - distance * 0.045) / LineClock.duration)
-            let lift: Double = (1 - min(distance / 3, 1)) * 12 * progress
-            let z: Double = 3 + 1.5 * sin(Double(index) * 1.7) + lift
-            let plate = Plate(
-                ring: roundedRing(x - 15, y - 15, x + 15, y + 15, r: 5),
-                inset: roundedRing(x - 12, y - 12, x + 12, y + 12, r: 4),
-            ) { a, b, depth in
-                iso.p(a, b, z - 3 + depth * 3)
-            }
-            plate.draw(context, ink, bright: index == current)
-            guard index == current else {
-                continue
-            }
-            let swatch = colours[index]
-            context.fill(plate.face, with: .color(Color(.sRGB, red: swatch.r, green: swatch.g, blue: swatch.b)))
-            context.stroke(plate.face, with: .color(ink.high), lineWidth: 1.4)
-        }
-    }
-
-    private static func tilePosition(_ index: Int) -> TilePosition {
-        let x = Double(index % 4) * 46 - 69, y = Double(index / 4) * 46 - 46
-        return TilePosition(x: x, y: y, sum: x + y)
-    }
-
-    /// Hit test against the tiles' rest pose, never the lifted one (no flicker loop).
-    private static func tile(at point: CGPoint, in size: CGSize) -> Int {
-        let iso = Iso(size: size, scale: 1.6, centre: CGPoint(x: 200, y: 180))
-        let nearest = (0 ..< 12).min { a, b in
-            func distance(_ index: Int) -> CGFloat {
-                let centre = iso.p(Double(index % 4) * 46 - 69, Double(index / 4) * 46 - 46, 3)
-                return hypot(centre.x - point.x, centre.y - point.y)
-            }
-            return distance(a) < distance(b)
-        }
-        guard let nearest else {
-            preconditionFailure("The range of tiles is never empty.")
-        }
-        return nearest
-    }
-}
-
-/// Page 4: the correction. Drag to move the white along the locus; let go and it springs back to D65.
-struct CorrectionFigure: View {
-    @State private var spring = LineSpring(0)
-    @State private var dragging = false
-    @State private var lastFrame = Date()
-
-    let active: Bool
-
-    var body: some View {
-        GeometryReader { geometry in
-            FigureCanvas(active: active) { context, size, time, ink in
-                let autoplay = time > 999 ? 1 : LineClock
-                    .ease((time.truncatingRemainder(dividingBy: 3.6) - 1.0) / LineClock.duration)
-                let held = dragging || spring.x != 0 ? 1 - min(max(spring.x, 0), 1) : autoplay
-                drawFrontMark(context, ink: ink, size: size, held: held, fill: 0.36)
-            }
-            .onChange(of: dragging) { _, _ in lastFrame = Date() }
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    dragging = true
-                    // Distance from the centre, along the screen, sets how far from D65 the white is.
-                    let dx = Double((value.location.x - geometry.size.width / 2) / (geometry.size.width / 3))
-                    spring.target = min(max(abs(dx), 0), 1)
-                    stepSpring()
-                }
-                .onEnded { _ in
-                    dragging = false
-                    spring.target = 0
-                    settle()
-                })
-        }
-        .aspectRatio(5.0 / 4.0, contentMode: .fit)
-    }
-
-    private func stepSpring() {
-        let now = Date()
-        spring.step(now.timeIntervalSince(lastFrame))
-        lastFrame = now
-    }
-
-    /// Let the spring land after the finger lifts; stops when it has settled.
-    private func settle() {
-        Task { @MainActor in
-            lastFrame = Date()
-            while !spring.settled, !dragging {
-                try? await Task.sleep(for: .milliseconds(16))
-                stepSpring()
-            }
-            if !dragging {
-                spring = LineSpring(0)
-            }
-        }
-    }
-}
-
-/// Page 5: the icon's mark, whole and held.
-struct ReadyFigure: View {
-    let active: Bool
-
-    var body: some View {
-        FigureCanvas(active: active) { context, size, _, ink in
-            drawFrontMark(context, ink: ink, size: size, held: 1, fill: 0.36)
-        }
-    }
-}
+// MARK: The guide
 
 /// Hairline-style dots: one bright, the rest dim.
 private struct PageDots: View {
@@ -582,8 +233,6 @@ private struct PageDots: View {
         .accessibilityLabel("Page \(current + 1) of \(count)")
     }
 }
-
-// MARK: The guide
 
 struct OnboardingView: View {
     private struct Page {
@@ -627,53 +276,12 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                if page < pages.count - 1 {
-                    Button("Skip") { onFinish() }.foregroundStyle(.secondary)
-                }
-            }
-            .frame(height: 44)
-            .padding(.horizontal, 24)
+            skipBar
 
-            TabView(selection: $page) {
-                ForEach(pages.indices, id: \.self) { index in
-                    VStack(spacing: 28) {
-                        figure(index)
-                            .frame(maxWidth: 360)
-                            .padding(.horizontal, 12)
-                        VStack(spacing: 10) {
-                            Text(pages[index].title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-                            Text(pages[index].text)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.horizontal, 32)
-                        .accessibilityElement(children: .combine)
-                    }
-                    .tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(reduceMotion ? nil : .timingCurve(0.32, 0.72, 0, 1, duration: 0.7), value: page)
-            .sensoryFeedback(.selection, trigger: page)
+            pager
 
             PageDots(count: pages.count, current: page).padding(.bottom, 20)
-            Button {
-                if page < pages.count - 1 {
-                    page += 1
-                } else {
-                    onFinish()
-                }
-            } label: {
-                Text(page < pages.count - 1 ? "Next" : "Get Started").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .padding(.horizontal, 32)
-            .padding(.bottom, 24)
+            nextButton
         }
         .tint(ProbeTheme.accent)
         .task(id: page) {
@@ -690,6 +298,62 @@ struct OnboardingView: View {
                 onFinish()
             }
         }
+    }
+
+    /// Skip, on every page but the last.
+    private var skipBar: some View {
+        HStack {
+            Spacer()
+            if page < pages.count - 1 {
+                Button("Skip") { onFinish() }.foregroundStyle(.secondary)
+            }
+        }
+        .frame(height: 44)
+        .padding(.horizontal, 24)
+    }
+
+    /// The pages, one swipe apart: each a figure over its title and text.
+    private var pager: some View {
+        TabView(selection: $page) {
+            ForEach(pages.indices, id: \.self) { index in
+                VStack(spacing: 28) {
+                    figure(index)
+                        .frame(maxWidth: 360)
+                        .padding(.horizontal, 12)
+                    VStack(spacing: 10) {
+                        Text(pages[index].title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                        Text(pages[index].text)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 32)
+                    .accessibilityElement(children: .combine)
+                }
+                .tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .animation(reduceMotion ? nil : .timingCurve(0.32, 0.72, 0, 1, duration: 0.7), value: page)
+        .sensoryFeedback(.selection, trigger: page)
+    }
+
+    /// Next, or Get Started on the last page.
+    private var nextButton: some View {
+        Button {
+            if page < pages.count - 1 {
+                page += 1
+            } else {
+                onFinish()
+            }
+        } label: {
+            Text(page < pages.count - 1 ? "Next" : "Get Started").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .padding(.horizontal, 32)
+        .padding(.bottom, 24)
     }
 
     init(startPage: Int, autoAdvance: Double?, onFinish: @escaping () -> Void) {
