@@ -7,10 +7,10 @@ final class DDCRegistryTests: XCTestCase {
         var transportsMade = 0
 
         func candidate(_ entryID: UInt64, _ identity: EDIDIdentity) -> DDCCandidate {
-            DDCCandidate(entryID: entryID, edid: identity, makeTransport: { [self] in
+            DDCCandidate(entryID: entryID, edid: identity) { [self] in
                 transportsMade += 1
-                return FakeMonitor(values: [0x12: (50, 100)])
-            })
+                return FakeMonitor(values: [0x12: (50, 100)], capabilities: "")
+            }
         }
     }
 
@@ -33,10 +33,10 @@ final class DDCRegistryTests: XCTestCase {
         let registry = registry(bus, clock: clock)
         let first = registry.display(for: 2)
         XCTAssertNotNil(first)
-        XCTAssertTrue(registry.display(for: 2) === first)
+        XCTAssertIdentical(registry.display(for: 2), first)
         XCTAssertEqual(registry.enumerationCount, 1)
         registry.invalidate()
-        XCTAssertTrue(registry.display(for: 2) === first, "same endpoint, same lock")
+        XCTAssertIdentical(registry.display(for: 2), first, "same endpoint, same lock")
         XCTAssertEqual(registry.enumerationCount, 2)
         XCTAssertEqual(bus.transportsMade, 1)
     }
@@ -56,12 +56,14 @@ final class DDCRegistryTests: XCTestCase {
 
     func testRepeatedFailuresRebuildTheEndpoint() throws {
         let bus = Bus(), clock = VirtualClock()
-        let failing = FakeMonitor(values: [0x12: (50, 100)])
+        let failing = FakeMonitor(values: [0x12: (50, 100)], capabilities: "")
         failing.setFailingReads(100)
-        bus.candidates = [DDCCandidate(entryID: 7, edid: k27, makeTransport: {
-            bus.transportsMade += 1
-            return failing
-        })]
+        bus.candidates = [
+            DDCCandidate(entryID: 7, edid: k27) {
+                bus.transportsMade += 1
+                return failing
+            },
+        ]
         let registry = registry(bus, clock: clock)
         let first = try XCTUnwrap(registry.display(for: 2))
         for _ in 0 ..< registry.failureThreshold {
@@ -69,7 +71,7 @@ final class DDCRegistryTests: XCTestCase {
         }
         bus.candidates = [bus.candidate(7, k27)]
         let rebuilt = try XCTUnwrap(registry.display(for: 2))
-        XCTAssertFalse(rebuilt === first)
+        XCTAssertNotIdentical(rebuilt, first)
         XCTAssertEqual(rebuilt.read(0x12)?.current, 50)
     }
 
@@ -80,8 +82,8 @@ final class DDCRegistryTests: XCTestCase {
         bytes[9] = vendor.1
         bytes[10] = UInt8(product & 255)
         bytes[11] = UInt8(product >> 8)
-        for i in 0 ..< 4 {
-            bytes[12 + i] = UInt8((serial >> (8 * UInt32(i))) & 255)
+        for offset in 0 ..< 4 {
+            bytes[12 + offset] = UInt8((serial >> (8 * UInt32(offset))) & 255)
         }
         bytes[127] = UInt8((256 - bytes.prefix(127).reduce(0) { ($0 + Int($1)) & 255 }) & 255)
         return bytes

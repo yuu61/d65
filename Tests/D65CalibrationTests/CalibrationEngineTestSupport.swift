@@ -25,12 +25,18 @@ final class MetricFakeDisplayPublic: CalibrationDisplay {
         begins += 1
     }
 
-    func validate() {}
+    func validate() {
+        // This display never changes, so it is always valid.
+    }
+
     func setCumulativeGains(_ gains: RGBGains, gamma _: Double) {
         applied.append(gains)
     }
 
-    func restore() {}
+    func restore() {
+        // The gains are only recorded, so there is no table to put back.
+    }
+
     func readControl(_ code: UInt8) throws -> DDCValue {
         throw CalibrationError.controlUnavailable(code)
     }
@@ -42,13 +48,20 @@ final class MetricFakeDisplayPublic: CalibrationDisplay {
 
 @MainActor
 final class MetricFakePresenterPublic: PatchPresenter {
-    func show(_: CalibrationPatch) async {}
-    func close() {}
+    func show(_: CalibrationPatch) async {
+        // No patch window in these tests.
+    }
+
+    func close() {
+        // No patch window in these tests.
+    }
 }
 
 @MainActor
 final class MetricRecorderPublic: ExperimentRecorder {
-    func save(_: ExperimentRecord) {}
+    func save(_: ExperimentRecord) {
+        // These tests read the record the engine returns; nothing is stored.
+    }
 }
 
 let metricWhite = Chromaticity(x: 0.300, y: 0.315).xyz(luminance: 100)
@@ -62,7 +75,7 @@ final class MetricFakeProbePublic: CalibrationProbe {
     let observer: Observer
     var count = 0
 
-    init(observer: Observer = .cie1931TwoDegree, verification: @escaping (Int) -> XYZ) {
+    init(observer: Observer, verification: @escaping (Int) -> XYZ) {
         self.observer = observer
         self.verification = verification
     }
@@ -81,12 +94,12 @@ final class MetricFakeProbePublic: CalibrationProbe {
         } else {
             metricWhite
         }
-        return (0 ..< 4).map { i in
+        return (0 ..< 4).map { index in
             TaggedMeasurement(
                 sessionID: request.sessionID,
                 patchID: request.patchID,
                 sample: MeasurementSample(xyz: xyz, lux: xyz.y),
-                receivedAt: request.startedAt.addingTimeInterval(request.settlingSeconds + 0.1 + Double(i) * 0.4),
+                receivedAt: request.startedAt.addingTimeInterval(request.settlingSeconds + 0.1 + Double(index) * 0.4),
             )
         }
     }

@@ -9,11 +9,11 @@ final class PlacementMonitorTests: XCTestCase {
         var monitor = PlacementMonitor()
         let start = Date(timeIntervalSince1970: 0)
         var last = PlacementReading(state: .waiting)
-        for i in 0 ... 7 {
+        for index in 0 ... 7 {
             last = monitor.add(
-                sample(128 + Double(i % 2)),
+                sample(128 + Double(index % 2)),
                 stable: true,
-                at: start.addingTimeInterval(Double(i) * 0.25),
+                at: start.addingTimeInterval(Double(index) * 0.25),
             )
         }
         XCTAssertEqual(last.state, .settled)
@@ -22,22 +22,22 @@ final class PlacementMonitorTests: XCTestCase {
 
     func testMotionAndJumpsRestartTheRun() async {
         var monitor = PlacementMonitor()
-        let t = Date(timeIntervalSince1970: 0)
-        _ = monitor.add(sample(128), stable: true, at: t)
-        XCTAssertEqual(monitor.add(sample(128), stable: false, at: t.addingTimeInterval(0.25)).state, .moving)
-        _ = monitor.add(sample(128), stable: true, at: t.addingTimeInterval(0.5))
-        let jumped = monitor.add(sample(90), stable: true, at: t.addingTimeInterval(1.9))
+        let start = Date(timeIntervalSince1970: 0)
+        _ = monitor.add(sample(128), stable: true, at: start)
+        XCTAssertEqual(monitor.add(sample(128), stable: false, at: start.addingTimeInterval(0.25)).state, .moving)
+        _ = monitor.add(sample(128), stable: true, at: start.addingTimeInterval(0.5))
+        let jumped = monitor.add(sample(90), stable: true, at: start.addingTimeInterval(1.9))
         XCTAssertEqual(jumped.state, .settling)
         XCTAssertEqual(jumped.steadyFraction, 0)
     }
 
     func testDarkAndSilentStates() async {
         var monitor = PlacementMonitor()
-        let t = Date(timeIntervalSince1970: 0)
-        XCTAssertEqual(monitor.tick(at: t).state, .waiting)
-        XCTAssertEqual(monitor.add(sample(1), stable: true, at: t).state, .tooDark)
-        _ = monitor.add(sample(128), stable: true, at: t.addingTimeInterval(0.1))
-        XCTAssertEqual(monitor.tick(at: t.addingTimeInterval(2)).state, .moving)
+        let start = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(monitor.tick(at: start).state, .waiting)
+        XCTAssertEqual(monitor.add(sample(1), stable: true, at: start).state, .tooDark)
+        _ = monitor.add(sample(128), stable: true, at: start.addingTimeInterval(0.1))
+        XCTAssertEqual(monitor.tick(at: start.addingTimeInterval(2)).state, .moving)
     }
 
     private func sample(_ y: Double) -> MeasurementSample {

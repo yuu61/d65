@@ -72,8 +72,8 @@ final class MetricAndObserverTests: XCTestCase {
         let record = try await CalibrationEngine().run(
             configuration: configuration,
             display: display,
-            probe: MetricFakeProbePublic(observer: observer) {
-                $0 == 0 ? halfway : target.xyz(luminance: 93)
+            probe: MetricFakeProbePublic(observer: observer) { index in
+                index == 0 ? halfway : target.xyz(luminance: 93)
             },
             presenter: MetricFakePresenterPublic(),
             clock: MetricClockPublic(),
@@ -97,7 +97,7 @@ final class MetricAndObserverTests: XCTestCase {
         let record = try await CalibrationEngine().run(
             configuration: configuration,
             display: display,
-            probe: MetricFakeProbePublic { _ in .zero },
+            probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in .zero },
             presenter: MetricFakePresenterPublic(),
             clock: MetricClockPublic(),
             recorder: MetricRecorderPublic(),
@@ -111,7 +111,8 @@ final class MetricAndObserverTests: XCTestCase {
     func testOlderRecordsDecodeWithDefaults() async throws {
         let configuration = try JSONDecoder().decode(CalibrationConfiguration.self, from: Data("""
         {"mode":"calibrate","settlingSeconds":0.5,"samplingSeconds":2,"minimumSamples":3,"maximumPasses":3,
-         "targetDeltaE":2,"gate":{"minimumPreCorrectionDeltaE":2.5,"maximumPostCorrectionDeltaE":5,"maximumLuminanceLoss":0.2}}
+         "targetDeltaE":2,\
+        "gate":{"minimumPreCorrectionDeltaE":2.5,"maximumPostCorrectionDeltaE":5,"maximumLuminanceLoss":0.2}}
         """.utf8))
         XCTAssertEqual(configuration.metric, .ciede2000)
         XCTAssertEqual(configuration.observer, .cie1931TwoDegree)
@@ -121,7 +122,8 @@ final class MetricAndObserverTests: XCTestCase {
         _ configuration: CalibrationConfiguration,
         verification: @escaping (Int) -> XYZ,
     ) async throws -> ExperimentRecord {
-        let display = MetricFakeDisplayPublic(), probe = MetricFakeProbePublic(verification: verification)
+        let display = MetricFakeDisplayPublic()
+        let probe = MetricFakeProbePublic(observer: .cie1931TwoDegree, verification: verification)
         return try await CalibrationEngine().run(
             configuration: configuration,
             display: display,

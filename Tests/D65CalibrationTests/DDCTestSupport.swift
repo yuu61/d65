@@ -36,7 +36,7 @@ final class FakeMonitor: DDCTransport, @unchecked Sendable {
     private var reply: [UInt8]?
     private var lastWriter: Thread?
 
-    init(values: [UInt8: (UInt16, UInt16)] = [:], capabilities: String = "") {
+    init(values: [UInt8: (UInt16, UInt16)], capabilities: String) {
         self.values = values.mapValues { (current: $0.0, maximum: $0.1) }
         self.capabilities = Array(capabilities.utf8)
     }
@@ -88,9 +88,7 @@ final class FakeMonitor: DDCTransport, @unchecked Sendable {
 
             case 0x03:
                 let code = packet[2], value = UInt16(packet[3]) << 8 | UInt16(packet[4])
-                if values[code] != nil {
-                    values[code]!.current = value
-                }
+                values[code]?.current = value
 
             case 0xF3:
                 capabilityRequests += 1

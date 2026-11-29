@@ -57,8 +57,8 @@ private final class PausingClock: ImmediateClock {
         count += 1
         now.addTimeInterval(seconds)
         if count == pauseAt {
-            await withCheckedContinuation {
-                continuation = $0
+            await withCheckedContinuation { sleeper in
+                continuation = sleeper
                 paused = true
                 waiter?.resume()
                 waiter = nil
@@ -110,13 +110,13 @@ private final class FakeProbe: CalibrationProbe {
         } else {
             initialWhite
         }
-        return (0 ..< 4).map { i in
+        return (0 ..< 4).map { index in
             TaggedMeasurement(
                 sessionID: request.sessionID,
                 patchID: request.patchID,
                 sample: MeasurementSample(xyz: xyz, lux: xyz.y),
                 receivedAt: request.startedAt
-                    .addingTimeInterval(request.settlingSeconds + 0.1 + Double(i) * 0.4),
+                    .addingTimeInterval(request.settlingSeconds + 0.1 + Double(index) * 0.4),
             )
         }
     }
@@ -384,8 +384,8 @@ final class CalibrationEngineTests: XCTestCase {
         let fixture = Fixture()
         fixture.display.controls[0x10] = 0 // readback does not represent baseline luminance
         fixture.probe.verification = { index in
-            let ys: [Double] = [100, 200, 60, 150, 96]
-            return Fixture.white.scaled(by: ys[min(index, ys.count - 1)] / 100)
+            let luminances: [Double] = [100, 200, 60, 150, 96]
+            return Fixture.white.scaled(by: luminances[min(index, luminances.count - 1)] / 100)
         }
         let record = try await fixture.run(.brightnessTest)
         XCTAssertEqual(record.outcome, .measured)

@@ -14,7 +14,7 @@ final class ViewerObserverTests: XCTestCase {
         let record = try await CalibrationEngine().run(
             configuration: configuration,
             display: MetricFakeDisplayPublic(),
-            probe: MetricFakeProbePublic { _ in target.xyz(luminance: 95) },
+            probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in target.xyz(luminance: 95) },
             presenter: MetricFakePresenterPublic(),
             clock: MetricClockPublic(),
             recorder: MetricRecorderPublic(),
@@ -35,7 +35,7 @@ final class ViewerObserverTests: XCTestCase {
         let record = try await CalibrationEngine().run(
             configuration: configuration,
             display: display,
-            probe: MetricFakeProbePublic { _ in .zero },
+            probe: MetricFakeProbePublic(observer: .cie1931TwoDegree) { _ in .zero },
             presenter: MetricFakePresenterPublic(),
             clock: MetricClockPublic(),
             recorder: MetricRecorderPublic(),

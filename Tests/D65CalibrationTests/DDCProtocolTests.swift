@@ -16,10 +16,12 @@ final class Counter: @unchecked Sendable {
 }
 
 final class DDCProtocolTests: XCTestCase {
-    private let capabilityString = "(prot(monitor)type(LCD)model(K27)cmds(01 02 03 07 0C E3 F3)vcp(02 04 05 08 10 12 14(05 08 0B) 16 18 1A 52 60(0F 11 12) 6C 6E 70 AC AE B6 C8 C9 D6(01 04) DC DF)mccs_ver(2.2)mswhql(1))"
+    private let capabilityString = "(prot(monitor)type(LCD)model(K27)cmds(01 02 03 07 0C E3 F3)"
+        + "vcp(02 04 05 08 10 12 14(05 08 0B) 16 18 1A 52 60(0F 11 12) 6C 6E 70 AC AE B6 C8 C9 D6(01 04) DC DF)"
+        + "mccs_ver(2.2)mswhql(1))"
 
     func testReadAndWriteRoundTripThroughChecksummedPackets() {
-        let monitor = FakeMonitor(values: [0x12: (50, 100)])
+        let monitor = FakeMonitor(values: [0x12: (50, 100)], capabilities: "")
         let (ddc, _) = endpoint(monitor)
         XCTAssertEqual(ddc.read(0x12), DDCValue(current: 50, maximum: 100))
         XCTAssertTrue(ddc.write(0x12, value: 65))
@@ -29,7 +31,7 @@ final class DDCProtocolTests: XCTestCase {
     }
 
     func testCapabilitiesAreAssembledFromChunksParsedAndCached() throws {
-        let monitor = FakeMonitor(capabilities: capabilityString)
+        let monitor = FakeMonitor(values: [:], capabilities: capabilityString)
         let (ddc, _) = endpoint(monitor)
         let capabilities = try XCTUnwrap(ddc.capabilities())
         XCTAssertEqual(capabilities.raw, capabilityString)
@@ -52,21 +54,21 @@ final class DDCProtocolTests: XCTestCase {
     }
 
     func testCapabilitiesFallBackToTheGetChecksumQuirk() {
-        let monitor = FakeMonitor(capabilities: capabilityString)
+        let monitor = FakeMonitor(values: [:], capabilities: capabilityString)
         monitor.capabilitiesSeed = 0x6E
         let (ddc, _) = endpoint(monitor)
         XCTAssertEqual(ddc.capabilities()?.model, "K27")
     }
 
     func testCapabilitiesRejectAReplyForTheWrongOffset() {
-        let monitor = FakeMonitor(capabilities: capabilityString)
+        let monitor = FakeMonitor(values: [:], capabilities: capabilityString)
         monitor.capabilitiesOffsetSkew = 32
         let (ddc, _) = endpoint(monitor)
         XCTAssertNil(ddc.readCapabilitiesString())
     }
 
     func testExchangesAreSpacedByTheMinimumInterval() throws {
-        let monitor = FakeMonitor(values: [0x10: (30, 100), 0x12: (50, 100)])
+        let monitor = FakeMonitor(values: [0x10: (30, 100), 0x12: (50, 100)], capabilities: "")
         let (ddc, _) = endpoint(monitor)
         _ = ddc.read(0x10)
         let firstReplyAt = try XCTUnwrap(monitor.readTimes.last)
@@ -76,7 +78,7 @@ final class DDCProtocolTests: XCTestCase {
     }
 
     func testStatisticsCountRetriesAndConsecutiveFailures() {
-        let monitor = FakeMonitor(values: [0x12: (50, 100)])
+        let monitor = FakeMonitor(values: [0x12: (50, 100)], capabilities: "")
         let (ddc, _) = endpoint(monitor)
         monitor.setFailingReads(2)
         XCTAssertNotNil(ddc.read(0x12))
@@ -92,7 +94,7 @@ final class DDCProtocolTests: XCTestCase {
     }
 
     func testConcurrentCallersNeverInterleaveOnOneEndpoint() {
-        let monitor = FakeMonitor(values: [0x10: (30, 100), 0x12: (50, 100), 0x14: (5, 12)])
+        let monitor = FakeMonitor(values: [0x10: (30, 100), 0x12: (50, 100), 0x14: (5, 12)], capabilities: "")
         // Real (tiny) sleeps so unserialized callers would genuinely overlap.
         let timing = DDCTiming(
             sleep: { Thread.sleep(forTimeInterval: $0 / 100) },
