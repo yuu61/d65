@@ -1,58 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// D65's tokens. Surfaces are opaque, equal-RGB system greys: while the user judges white, nothing in
-/// the chrome should pick up wallpaper tint. One accent marks the primary action; status uses words and
-/// icons first, colour second.
-enum Theme {
-    static let accent = dynamic(light: (0.12, 0.34, 0.66), dark: (0.55, 0.71, 0.93))
-    static let ok = dynamic(light: (0.17, 0.48, 0.29), dark: (0.42, 0.78, 0.56))
-    static let warn = dynamic(light: (0.60, 0.36, 0.0), dark: (0.89, 0.66, 0.28))
-    static let critical = dynamic(light: (0.70, 0.15, 0.12), dark: (0.94, 0.54, 0.50))
-    static let surface = Color(nsColor: .windowBackgroundColor)
-    static let card = Color(nsColor: .controlBackgroundColor)
-    static let rule = Color(nsColor: .separatorColor)
-
-    static func tone(_ tone: ToneKind) -> Color {
-        switch tone {
-        case .success: ok
-        case .partial, .warning: warn
-        case .critical: critical
-        case .info: accent
-        }
-    }
-
-    private static func dynamic(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let c = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
-        })
-    }
-}
-
 enum ToneKind { case success, partial, info, warning, critical }
-
-extension View {
-    /// A grouped block: opaque card, hairline, no shadow.
-    func card() -> some View {
-        padding(12)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.rule))
-    }
-}
 
 /// ΔE00 to one decimal, CCT to 10 K with ≈: the sensor is relative evidence, not a colourimeter.
 enum Format {
     static func deltaE(_ value: Double?) -> String {
-        guard let value, value.isFinite else { return "–" }
+        guard let value, value.isFinite else {
+            return "–"
+        }
         return String(format: "%.1f", value)
     }
+
     static func cct(_ value: Double?) -> String {
-        guard let value, value.isFinite, value > 1000 else { return "–" }
+        guard let value, value.isFinite, value > 1_000 else {
+            return "–"
+        }
         return "≈\((Int((value / 10).rounded()) * 10).formatted()) K"
-    }
-    static func relative(_ date: Date) -> String {
-        date.formatted(.relative(presentation: .named))
     }
 }
 
@@ -64,6 +28,7 @@ enum Motion {
     static func change(_ reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .timingCurve(0.32, 0.72, 0, 1, duration: 0.7)
     }
+
     static func follow(_ reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .interpolatingSpring(mass: 1, stiffness: 100, damping: 18)
     }
@@ -73,6 +38,70 @@ enum Motion {
 struct CountingText: View, Animatable {
     var value: Double
     var format = "%.1f"
-    var animatableData: Double { get { value } set { value = newValue } }
-    var body: some View { Text(String(format: format, value)).monospacedDigit() }
+
+    var animatableData: Double {
+        get { value } set { value = newValue }
+    }
+
+    var body: some View {
+        Text(String(format: format, value)).monospacedDigit()
+    }
+}
+
+/// D65's tokens. Surfaces are opaque, equal-RGB system greys: while the user judges white, nothing in
+/// the chrome should pick up wallpaper tint. One accent marks the primary action; status uses words and
+/// icons first, colour second.
+enum Theme {
+    /// An sRGB colour, one per appearance for each token.
+    private struct RGB {
+        let r: Double
+        let g: Double
+        let b: Double
+
+        init(_ r: Double, _ g: Double, _ b: Double) {
+            self.r = r
+            self.g = g
+            self.b = b
+        }
+    }
+
+    static let accent = dynamic(light: RGB(0.12, 0.34, 0.66), dark: RGB(0.55, 0.71, 0.93))
+    static let success = dynamic(light: RGB(0.17, 0.48, 0.29), dark: RGB(0.42, 0.78, 0.56))
+    static let warn = dynamic(light: RGB(0.60, 0.36, 0.0), dark: RGB(0.89, 0.66, 0.28))
+    static let critical = dynamic(light: RGB(0.70, 0.15, 0.12), dark: RGB(0.94, 0.54, 0.50))
+    static let surface = Color(nsColor: .windowBackgroundColor)
+    static let card = Color(nsColor: .controlBackgroundColor)
+    static let rule = Color(nsColor: .separatorColor)
+
+    static func tone(_ tone: ToneKind) -> Color {
+        switch tone {
+        case .success:
+            success
+
+        case .partial, .warning:
+            warn
+
+        case .critical:
+            critical
+
+        case .info:
+            accent
+        }
+    }
+
+    private static func dynamic(light: RGB, dark: RGB) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1)
+        })
+    }
+}
+
+extension View {
+    /// A grouped block: opaque card, hairline, no shadow.
+    func card() -> some View {
+        padding(12)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.rule))
+    }
 }

@@ -10,6 +10,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Every tool is pinned to a version. The linters run with all their rules on, so a new release
+      # can bring new rules; raise a version here together with the fixes it asks for.
+      - name: SwiftFormat
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/nicklockwood/swiftformat:0.64.7 --lint .
+
+      - name: SwiftLint
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 lint --strict
+
+      - name: Ruff
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/astral-sh/ruff:0.17.6 check .
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/astral-sh/ruff:0.17.6 format --check .
+
+      - name: ShellCheck
+        run: docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0 scripts/*.sh
+
+      - name: shfmt
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt mvdan/shfmt:v3.14.1 -d scripts
+
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
   package:
     name: Package, CLI and tests
     runs-on: macos-15
@@ -30,6 +58,28 @@ jobs:
 
       - name: Unit tests
         run: swift test
+
+      # SwiftLint's analyzer rules (unused imports and declarations, among others) need the compiler's
+      # own arguments, which it reads from an Xcode build log.
+      - name: Build for SwiftLint analyze
+        shell: bash
+        run: |
+          xcodebuild -scheme D65-Package -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build-for-testing \
+            > "$RUNNER_TEMP/package.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/package.log"; exit 1; }
+
+      - name: SwiftLint analyze (package and tests)
+        env:
+          SWIFTLINT_VERSION: 0.65.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          # Not the Windows-only code (Sources/D65WindowsRuntime, Apps/D65Windows) or the CLI, which mixes
+          # macOS and Windows branches: SourceKit crashes on the Windows branches when it rechecks their imports.
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/package.log" \
+            Sources/D65Agent Sources/D65Calibration Sources/D65Core Sources/D65Desktop Sources/D65Display \
+            Sources/D65Host Sources/D65Link Sources/D65MacRuntime Sources/D65Measurement Sources/D65ProbeSupport \
+            Tests
 
   windows:
     name: Windows host
@@ -88,8 +138,35 @@ jobs:
         run: xcodegen generate
 
       # Unsigned builds catch app-only compile errors.
+      # The logs also feed SwiftLint analyze below.
       - name: Build D65Mac
-        run: xcodebuild -project D65.xcodeproj -scheme D65Mac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        shell: bash
+        run: |
+          xcodebuild -project D65.xcodeproj -scheme D65Mac -configuration Debug -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/mac.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/mac.log"; tail -n 20 "$RUNNER_TEMP/mac.log"; exit 1; }
 
       - name: Build D65Probe
-        run: xcodebuild -project D65.xcodeproj -scheme D65Probe -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        shell: bash
+        run: |
+          xcodebuild -project D65.xcodeproj -scheme D65Probe -configuration Debug -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/probe.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/probe.log"; tail -n 20 "$RUNNER_TEMP/probe.log"; exit 1; }
+
+      # Nothing else compiles them: they run as `swift scripts/<file>` on a Mac when the images change.
+      - name: Type-check the image scripts
+        run: |
+          swiftc -typecheck scripts/make-icons.swift
+          swiftc -typecheck scripts/make-poster.swift
+
+      - name: SwiftLint analyze (apps)
+        env:
+          SWIFTLINT_VERSION: 0.65.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          status=0
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/mac.log" Apps/D65Mac || status=1
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/probe.log" Apps/D65Probe || status=1
+          exit "$status"

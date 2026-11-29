@@ -1,0 +1,14 @@
+# Commits that only reformat or mechanically rewrite code, skipped by `git blame`.
+# GitHub reads this file by itself. Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# Add a commit here only when it changes no behaviour and no name a reader would look up; a commit
+# that mixes formatting with real changes stays out, so blame still points at those changes.
+
+# Format the Swift sources with SwiftFormat
+7f0e70c510f883a98f492d024fcec901ddd58326
+
+# Add the SwiftLint configuration and apply its safe automatic corrections
+df49f633ea403d307921f4861c6d2d9e853d691f
+
+# Order the types in each file: supporting types, the main type, extensions
+f25f83dfb9a1c13da31044ee672b3f726e676ce9

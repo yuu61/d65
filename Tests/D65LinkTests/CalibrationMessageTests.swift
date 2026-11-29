@@ -3,11 +3,30 @@ import D65Link
 import D65Measurement
 import XCTest
 
+private enum MeasurementSampleStub {
+    static func make() -> MeasurementSample {
+        MeasurementSample(
+            xyz: XYZ(x: 0.9505, y: 1.0, z: 1.089),
+            lux: 120,
+            channels: [0.4, 0.5, 0.6],
+            reportedCCT: 6_504,
+            capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            deviceModel: "iPhone15,2",
+        )
+    }
+}
+
 final class CalibrationMessageTests: XCTestCase {
     private let sample = MeasurementSampleStub.make()
 
     func testRoundTrip() throws {
-        let request = MeasurementRequest(sessionID: UUID(), phase: "white", startedAt: Date(timeIntervalSince1970: 100), settlingSeconds: 0.5, samplingSeconds: 2)
+        let request = MeasurementRequest(
+            sessionID: UUID(),
+            phase: "white",
+            startedAt: Date(timeIntervalSince1970: 100),
+            settlingSeconds: 0.5,
+            samplingSeconds: 2,
+        )
         let messages: [CalibrationMessage] = [
             .helloV2(deviceModel: "iPhone18,4", build: "test", protocolVersion: 2),
             .measurementRequest(request),
@@ -27,10 +46,20 @@ final class CalibrationMessageTests: XCTestCase {
             .placementRequest(sessionID: request.sessionID),
             .placementEnd(sessionID: request.sessionID),
             .previewSample(sessionID: request.sessionID, sample: sample, stable: true),
-            .depthAlignment(sessionID: request.sessionID,
-                reading: .init(status: .estimate, distanceMeters: 0.5, tiltDegrees: 4, residualMeters: 0.001,
-                               message: "Advisory estimate")),
-            .depthAlignment(sessionID: request.sessionID, reading: .init(status: .unavailable, message: "No TrueDepth")),
+            .depthAlignment(
+                sessionID: request.sessionID,
+                reading: .init(
+                    status: .estimate,
+                    message: "Advisory estimate",
+                    distanceMeters: 0.5,
+                    tiltDegrees: 4,
+                    residualMeters: 0.001,
+                ),
+            ),
+            .depthAlignment(
+                sessionID: request.sessionID,
+                reading: .init(status: .unavailable, message: "No TrueDepth"),
+            ),
         ]
 
         for message in messages {
@@ -56,22 +85,9 @@ final class CalibrationMessageTests: XCTestCase {
         XCTAssertTrue(buffer.isEmpty)
     }
 
-    func testRejectsMalformedPayload() {
-        var frame = try! MessageFraming.encode(.ready(options: [:]))
-        frame.replaceSubrange(4..<frame.count, with: Data("{}".utf8))
+    func testRejectsMalformedPayload() throws {
+        var frame = try MessageFraming.encode(.ready(options: [:]))
+        frame.replaceSubrange(4 ..< frame.count, with: Data("{}".utf8))
         XCTAssertThrowsError(try MessageFraming.decode(frame))
-    }
-}
-
-private enum MeasurementSampleStub {
-    static func make() -> MeasurementSample {
-        MeasurementSample(
-            xyz: XYZ(x: 0.9505, y: 1.0, z: 1.089),
-            lux: 120,
-            channels: [0.4, 0.5, 0.6],
-            reportedCCT: 6504,
-            capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
-            deviceModel: "iPhone15,2"
-        )
     }
 }

@@ -33,20 +33,26 @@ let package = Package(
         .target(name: "D65Agent", dependencies: ["D65Calibration", "D65Core", "D65Display"]),
         // The probe host, the same on every desktop platform; each runtime supplies its transport,
         // patch window and display.
-        .target(name: "D65Host", dependencies: ["D65Calibration", "D65Link", "D65Measurement"],
-                swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(
+            name: "D65Host",
+            dependencies: ["D65Calibration", "D65Link", "D65Measurement"],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+        ),
         // What a desktop GUI shares beyond the agent: the session flow and its hand-off with the agent.
         .target(name: "D65Desktop", dependencies: ["D65Agent", "D65Host", "D65Calibration", "D65Core", "D65Display"]),
-        .target(name: "D65MacRuntime", dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
-                swiftSettings: [.swiftLanguageMode(.v5)],
-                linkerSettings: [.linkedFramework("IOKit", .when(platforms: [.macOS]))]),
+        .target(
+            name: "D65MacRuntime",
+            dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.linkedFramework("IOKit", .when(platforms: [.macOS]))],
+        ),
         .target(
             name: "D65WindowsRuntime",
             dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: ["User32", "Gdi32", "Ws2_32", "Dnsapi", "Dxva2", "Shcore"].map {
-                .linkedLibrary($0, .when(platforms: [.windows]))
-            }
+            linkerSettings: ["User32", "Gdi32", "Ws2_32", "Dnsapi", "Dxva2", "Shcore"].map { library in
+                .linkedLibrary(library, .when(platforms: [.windows]))
+            },
         ),
         // The Windows app: a tray agent that holds kept corrections. Windows-only; elsewhere it is a stub.
         // The linker flags make it a GUI program (no console) and embed its manifest (visual styles,
@@ -60,13 +66,23 @@ let package = Package(
             path: "Apps/D65Windows",
             exclude: ["D65Windows.manifest"],
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32", "Comctl32", "Comdlg32"].map {
-                .linkedLibrary($0, .when(platforms: [.windows]))
+            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32", "Comctl32", "Comdlg32"].map { library in
+                .linkedLibrary(library, .when(platforms: [.windows]))
             } + [
-                .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup",
-                              "-Xlinker", "/MANIFEST:EMBED", "-Xlinker", "/MANIFESTINPUT:Apps/D65Windows/D65Windows.manifest"],
-                             .when(platforms: [.windows])),
-            ]
+                .unsafeFlags(
+                    [
+                        "-Xlinker",
+                        "/SUBSYSTEM:WINDOWS",
+                        "-Xlinker",
+                        "/ENTRY:mainCRTStartup",
+                        "-Xlinker",
+                        "/MANIFEST:EMBED",
+                        "-Xlinker",
+                        "/MANIFESTINPUT:Apps/D65Windows/D65Windows.manifest",
+                    ],
+                    .when(platforms: [.windows]),
+                ),
+            ],
         ),
         .executableTarget(
             name: "d65",
@@ -75,7 +91,7 @@ let package = Package(
                 .target(name: "D65MacRuntime", condition: .when(platforms: [.macOS])),
                 .target(name: "D65WindowsRuntime", condition: .when(platforms: [.windows])),
             ],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
         ),
         .testTarget(name: "D65ProbeSupportTests", dependencies: ["D65ProbeSupport"]),
         .testTarget(name: "D65HostTests", dependencies: ["D65Host"]),
@@ -84,5 +100,5 @@ let package = Package(
         .testTarget(name: "D65DesktopTests", dependencies: ["D65Desktop"]),
         .testTarget(name: "D65CoreTests", dependencies: ["D65Core"]),
         .testTarget(name: "D65LinkTests", dependencies: ["D65Link", "D65Measurement"]),
-    ]
+    ],
 )

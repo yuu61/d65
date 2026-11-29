@@ -1,5 +1,4 @@
 import D65Agent
-import D65Calibration
 import D65Core
 import D65Display
 import XCTest
@@ -7,13 +6,26 @@ import XCTest
 private final class MemoryBackend: TransferTableBackend, @unchecked Sendable {
     var table = DisplayTransferSnapshot(displayID: 1, red: [0, 0.5, 1], green: [0, 0.5, 1], blue: [0, 0.5, 1])
     let original: DisplayTransferSnapshot
-    init() { original = table }
-    func probe() throws -> DisplayTransferSnapshot { table }
-    func restore(_ snapshot: DisplayTransferSnapshot) throws { table = snapshot }
-    var isOriginal: Bool { table.blue == original.blue }
+
+    var isOriginal: Bool {
+        table.blue == original.blue
+    }
+
+    init() {
+        original = table
+    }
+
+    func probe() -> DisplayTransferSnapshot {
+        table
+    }
+
+    func restore(_ snapshot: DisplayTransferSnapshot) {
+        table = snapshot
+    }
 }
 
-@MainActor final class CorrectionHoldTests: XCTestCase {
+@MainActor
+final class CorrectionHoldTests: XCTestCase {
     func testPreviewKeepPauseAndRelease() async throws {
         let backend = MemoryBackend()
         let hold = CorrectionHold(backend: backend)
@@ -32,7 +44,7 @@ private final class MemoryBackend: TransferTableBackend, @unchecked Sendable {
         try hold.setPaused(false)
         XCTAssertEqual(hold.state, .held)
         try hold.release()
-        XCTAssertEqual(hold.state, .none)
+        XCTAssertEqual(hold.state, .inactive)
         XCTAssertTrue(backend.isOriginal)
     }
 

@@ -1,19 +1,31 @@
 import D65Calibration
 import D65Core
+@testable import D65Host
 import D65Measurement
 import XCTest
-@testable import D65Host
 
 /// A connection that records what was sent and never touches the network.
-@MainActor private final class RecordingConnection: ProbeConnection {
+@MainActor
+private final class RecordingConnection: ProbeConnection {
     var sent: [Data] = []
     var cancelled = false
-    func start(onData: @escaping (Data) -> Void, onClose: @escaping () -> Void) {}
-    func send(_ data: Data, completion: (() -> Void)?) { sent.append(data); completion?() }
-    func cancel() { cancelled = true }
+
+    func start(onData _: (Data) -> Void, onClose _: () -> Void) {
+        // Nothing arrives and the peer never closes: there is no network behind this connection.
+    }
+
+    func send(_ data: Data, completion: (() -> Void)?) {
+        sent.append(data)
+        completion?()
+    }
+
+    func cancel() {
+        cancelled = true
+    }
 }
 
-@MainActor final class SessionIsolationTests: XCTestCase {
+@MainActor
+final class SessionIsolationTests: XCTestCase {
     func testSecondConnectionCannotReplaceOwnerOrReleaseItsLease() async {
         let first = NSObject(), second = NSObject()
         var lease = ProbeConnectionLease()
@@ -25,11 +37,24 @@ import XCTest
         lease.release(ObjectIdentifier(first))
         XCTAssertTrue(lease.claim(ObjectIdentifier(second)))
     }
+
     func testProbeDropsSamplesFromOtherSessionsAndPreviousPatches() async throws {
         let connection = RecordingConnection()
         let probe = NetworkProbe(identity: .init(model: "test", build: "test"), connection: connection)
-        let first = MeasurementRequest(sessionID: UUID(), phase: "white", startedAt: Date(), settlingSeconds: 0, samplingSeconds: 2)
-        let second = MeasurementRequest(sessionID: first.sessionID, phase: "white", startedAt: Date(), settlingSeconds: 0, samplingSeconds: 2)
+        let first = MeasurementRequest(
+            sessionID: UUID(),
+            phase: "white",
+            startedAt: Date(),
+            settlingSeconds: 0,
+            samplingSeconds: 2,
+        )
+        let second = MeasurementRequest(
+            sessionID: first.sessionID,
+            phase: "white",
+            startedAt: Date(),
+            settlingSeconds: 0,
+            samplingSeconds: 2,
+        )
         let sample = MeasurementSample(xyz: .init(x: 95, y: 100, z: 109), lux: 100)
         try probe.start(first)
         probe.append(sessionID: first.sessionID, patchID: first.patchID, sample: sample)

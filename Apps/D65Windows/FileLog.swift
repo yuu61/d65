@@ -10,9 +10,9 @@ final class FileLog: AgentLog, @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
     private let formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
+        let iso8601 = ISO8601DateFormatter()
+        iso8601.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return iso8601
     }()
 
     init(url: URL) {
@@ -23,12 +23,16 @@ final class FileLog: AgentLog, @unchecked Sendable {
     func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String) {
         let line = "\(formatter.string(from: Date())) \(level) \(category.rawValue): \(message)\n"
         "D65 \(line)".withWide { OutputDebugStringW($0) }
-        guard level != .debug else { return }
+        guard level != .debug else {
+            return
+        }
         lock.withLock { append(line) }
     }
 
     /// For the app's own lines (launch, quit), under the lifecycle category.
-    func lifecycle(_ message: String) { log(.notice, .lifecycle, message) }
+    func lifecycle(_ message: String) {
+        log(.notice, .lifecycle, message)
+    }
 
     private func append(_ line: String) {
         let manager = FileManager.default
@@ -37,7 +41,9 @@ final class FileLog: AgentLog, @unchecked Sendable {
             try? manager.removeItem(at: rolled)
             try? manager.moveItem(at: url, to: rolled)
         }
-        guard let data = line.data(using: .utf8) else { return }
+        guard let data = line.data(using: .utf8) else {
+            return
+        }
         if let handle = try? FileHandle(forWritingTo: url) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()

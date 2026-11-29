@@ -2,6 +2,95 @@ import D65Core
 import D65Measurement
 import Foundation
 
+/// Failure codes the probe can turn into plain language.
+public enum LinkFailure: Int, Sendable {
+    case session = 1
+    case incompatible = 2
+    case busy = 3
+    /// Informational terminal outcomes, not errors.
+    case cancelled = 4
+    case measurementComplete = 5
+}
+
+public enum FramingError: Error, Equatable {
+    case frameTooLarge(Int)
+    case truncated
+    case malformed
+}
+
+/// Length-prefixed JSON framing: 4-byte big-endian length, then the payload.
+public enum MessageFraming {
+    /// Largest payload a frame may carry, in bytes (1 MiB). A longer one is refused as `frameTooLarge`,
+    /// both when encoding and when a received length prefix announces it.
+    public static let maximumFrameSize = 1 << 20
+
+    /// One frame for `message`: the payload's length, then the payload as JSON with sorted keys and
+    /// dates in seconds since 1970. Throws `frameTooLarge` when the payload exceeds `maximumFrameSize`.
+    public static func encode(_ message: CalibrationMessage) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        encoder.outputFormatting = [.sortedKeys]
+        let payload = try encoder.encode(message)
+        guard payload.count <= maximumFrameSize else {
+            throw FramingError.frameTooLarge(payload.count)
+        }
+        var length = UInt32(payload.count).bigEndian
+        var frame = Data(bytes: &length, count: 4)
+        frame.append(payload)
+        return frame
+    }
+
+    /// Decodes the frame at the start of `frame`; any bytes after it are ignored. Throws `truncated`
+    /// when the frame is incomplete and `malformed` when its payload is not a message.
+    public static func decode(_ frame: Data) throws -> CalibrationMessage {
+        guard frame.count >= 4 else {
+            throw FramingError.truncated
+        }
+        let length = frame.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
+        guard length <= maximumFrameSize else {
+            throw FramingError.frameTooLarge(Int(length))
+        }
+        guard frame.count >= 4 + Int(length) else {
+            throw FramingError.truncated
+        }
+        let payload = frame.subdata(in: 4 ..< (4 + Int(length)))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        do {
+            return try decoder.decode(CalibrationMessage.self, from: payload)
+        } catch {
+            throw FramingError.malformed
+        }
+    }
+
+    /// Consume every complete frame in `buffer`, leaving any partial tail behind.
+    public static func drain(_ buffer: inout Data) throws -> [CalibrationMessage] {
+        var messages: [CalibrationMessage] = []
+        while buffer.count >= 4 {
+            let length = buffer.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
+            guard length <= maximumFrameSize else {
+                throw FramingError.frameTooLarge(Int(length))
+            }
+            let total = 4 + Int(length)
+            guard buffer.count >= total else {
+                break
+            }
+            let frame = buffer.prefix(total)
+            try messages.append(decode(Data(frame)))
+            buffer.removeFirst(total)
+        }
+        return messages
+    }
+}
+
+/// Constants the host and the probe share: how they find each other and which protocol they speak.
+public enum Link {
+    /// Bonjour service type advertised by the Mac and browsed by the probe.
+    public static let serviceType = "_d65._tcp"
+    /// v3 adds the placement handshake and keeps the connection open across sessions.
+    public static let protocolVersion = 4
+}
+
 /// Everything that crosses the wire between the Mac and the probe.
 public enum CalibrationMessage: Codable, Hashable, Sendable {
     /// Probe → Mac. Identifies the sensor so the Mac can pick a calibration.
@@ -32,76 +121,4 @@ public enum CalibrationMessage: Codable, Hashable, Sendable {
     case previewSample(sessionID: UUID, sample: MeasurementSample, stable: Bool)
     /// Probe → Mac (v4). Optional pre-contact geometry; never authorizes contact or an observer change.
     case depthAlignment(sessionID: UUID, reading: DepthAlignmentReading)
-}
-
-/// Failure codes the probe can turn into plain language.
-public enum LinkFailure: Int, Sendable {
-    case session = 1
-    case incompatible = 2
-    case busy = 3
-    /// Informational terminal outcomes, not errors.
-    case cancelled = 4
-    case measurementComplete = 5
-}
-
-public enum FramingError: Error, Equatable {
-    case frameTooLarge(Int)
-    case truncated
-    case malformed
-}
-
-/// Length-prefixed JSON framing: 4-byte big-endian length, then the payload.
-public enum MessageFraming {
-    public static let maximumFrameSize = 1 << 20
-
-    public static func encode(_ message: CalibrationMessage) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
-        encoder.outputFormatting = [.sortedKeys]
-        let payload = try encoder.encode(message)
-        guard payload.count <= maximumFrameSize else {
-            throw FramingError.frameTooLarge(payload.count)
-        }
-        var length = UInt32(payload.count).bigEndian
-        var frame = Data(bytes: &length, count: 4)
-        frame.append(payload)
-        return frame
-    }
-
-    public static func decode(_ frame: Data) throws -> CalibrationMessage {
-        guard frame.count >= 4 else { throw FramingError.truncated }
-        let length = frame.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
-        guard length <= maximumFrameSize else { throw FramingError.frameTooLarge(Int(length)) }
-        guard frame.count >= 4 + Int(length) else { throw FramingError.truncated }
-        let payload = frame.subdata(in: 4..<(4 + Int(length)))
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        do {
-            return try decoder.decode(CalibrationMessage.self, from: payload)
-        } catch {
-            throw FramingError.malformed
-        }
-    }
-
-    /// Consume every complete frame in `buffer`, leaving any partial tail behind.
-    public static func drain(_ buffer: inout Data) throws -> [CalibrationMessage] {
-        var messages: [CalibrationMessage] = []
-        while buffer.count >= 4 {
-            let length = buffer.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
-            guard length <= maximumFrameSize else { throw FramingError.frameTooLarge(Int(length)) }
-            let total = 4 + Int(length)
-            guard buffer.count >= total else { break }
-            let frame = buffer.prefix(total)
-            messages.append(try decode(Data(frame)))
-            buffer.removeFirst(total)
-        }
-        return messages
-    }
-}
-
-public enum Link {
-    /// Bonjour service type advertised by the Mac and browsed by the probe.
-    public static let serviceType = "_d65._tcp"
-    /// v3 adds the placement handshake and keeps the connection open across sessions.
-    public static let protocolVersion = 4
 }

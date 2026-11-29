@@ -2,7 +2,31 @@ import D65Core
 import D65Display
 import XCTest
 
-@MainActor final class TransferTableTransactionTests: XCTestCase {
+private final class MemoryTables: TransferTableBackend, @unchecked Sendable {
+    var snapshot = DisplayTransferSnapshot(
+        displayID: 7,
+        red: [0, 0.1, 0.75],
+        green: [0, 0.2, 0.85],
+        blue: [0, 0.3, 0.95],
+    )
+    var writes = 0
+    var failWrite = false
+
+    func probe() -> DisplayTransferSnapshot {
+        snapshot
+    }
+
+    func restore(_ snapshot: DisplayTransferSnapshot) throws {
+        writes += 1
+        self.snapshot = snapshot
+        if failWrite {
+            throw TransferTransactionError.notStarted
+        }
+    }
+}
+
+@MainActor
+final class TransferTableTransactionTests: XCTestCase {
     func testCumulativeApplicationIsIdempotentAndRestoresExactNonlinearBaseline() async throws {
         let backend = MemoryTables()
         let baseline = backend.snapshot
@@ -13,18 +37,25 @@ import XCTest
         let first = backend.snapshot
         try transaction.setCumulativeGains(gains, gamma: 2.2)
         XCTAssertEqual(backend.snapshot.red, first.red)
-        XCTAssertEqual(backend.snapshot.red.last!, baseline.red.last! * pow(0.9, 1 / 2.2), accuracy: 1e-12)
+        XCTAssertEqual(
+            try XCTUnwrap(backend.snapshot.red.last),
+            try XCTUnwrap(baseline.red.last) * pow(0.9, 1 / 2.2),
+            accuracy: 1e-12,
+        )
         try transaction.restore()
         XCTAssertEqual(backend.snapshot.red, baseline.red)
         XCTAssertEqual(backend.snapshot.green, baseline.green)
         XCTAssertEqual(backend.snapshot.blue, baseline.blue)
     }
+
     func testReadOnlyTransactionDoesNotWriteTables() async throws {
         let backend = MemoryTables()
         let transaction = TransferTableTransaction(backend: backend)
-        try transaction.begin(); try transaction.restore()
+        try transaction.begin()
+        try transaction.restore()
         XCTAssertEqual(backend.writes, 0)
     }
+
     func testFailedApplyStillRestoresAndFailedRestoreCanBeRetried() async throws {
         let backend = MemoryTables()
         let baseline = backend.snapshot
@@ -36,16 +67,5 @@ import XCTest
         backend.failWrite = false
         try transaction.restore()
         XCTAssertEqual(backend.snapshot.red, baseline.red)
-    }
-}
-private final class MemoryTables: TransferTableBackend, @unchecked Sendable {
-    var snapshot = DisplayTransferSnapshot(displayID: 7, red: [0, 0.1, 0.75], green: [0, 0.2, 0.85], blue: [0, 0.3, 0.95])
-    var writes = 0
-    var failWrite = false
-    func probe() throws -> DisplayTransferSnapshot { snapshot }
-    func restore(_ snapshot: DisplayTransferSnapshot) throws {
-        writes += 1
-        self.snapshot = snapshot
-        if failWrite { throw TransferTransactionError.notStarted }
     }
 }

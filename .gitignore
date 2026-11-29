@@ -34,3 +34,6 @@ Apps/D65Probe/Info.plist
 
 # Release packages (scripts/package-release.sh)
 dist/
+
+# Claude Code worktrees
+.claude/worktrees/

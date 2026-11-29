@@ -14,8 +14,12 @@ enum ProbeCompletionMessage {
             return .failure(code: code.rawValue, message: title)
         }
         if let before = record.baselineDeltaE {
-            return .result(gains: record.bestGains ?? .identity, preDeltaE: before,
-                postDeltaE: record.bestDeltaE ?? before, verdict: SessionSummary.probeVerdict(for: record))
+            return .result(
+                gains: record.bestGains ?? .identity,
+                preDeltaE: before,
+                postDeltaE: record.bestDeltaE ?? before,
+                verdict: SessionSummary.probeVerdict(for: record),
+            )
         }
         return .failure(code: LinkFailure.session.rawValue, message: title)
     }

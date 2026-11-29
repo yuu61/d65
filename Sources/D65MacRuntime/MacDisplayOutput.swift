@@ -2,7 +2,6 @@
 import CoreGraphics
 import D65Core
 import D65Display
-import Foundation
 
 /// Applies per-channel gains to a display by scaling its existing gamma table.
 ///
@@ -12,7 +11,10 @@ public struct MacDisplayOutput: DisplayOutput, TransferTableBackend {
     public let displayID: CGDirectDisplayID
     /// Effective display gamma used to convert a linear-light gain into a table scale.
     public var gamma: Double
-    private var capacity: Int { max(256, Int(CGDisplayGammaTableCapacity(displayID))) }
+
+    private var capacity: Int {
+        max(256, Int(CGDisplayGammaTableCapacity(displayID)))
+    }
 
     public init(displayID: CGDirectDisplayID = CGMainDisplayID(), gamma: Double = 2.2) {
         self.displayID = displayID
@@ -31,7 +33,7 @@ public struct MacDisplayOutput: DisplayOutput, TransferTableBackend {
             &red,
             &green,
             &blue,
-            &sampleCount
+            &sampleCount,
         )
         guard error == .success, sampleCount > 0 else {
             throw DisplayOutputError.readFailed(error.rawValue)
@@ -42,7 +44,7 @@ public struct MacDisplayOutput: DisplayOutput, TransferTableBackend {
             displayID: displayID,
             red: red.prefix(count).map { Double($0) },
             green: green.prefix(count).map { Double($0) },
-            blue: blue.prefix(count).map { Double($0) }
+            blue: blue.prefix(count).map { Double($0) },
         )
     }
 
@@ -53,28 +55,39 @@ public struct MacDisplayOutput: DisplayOutput, TransferTableBackend {
 
     /// Set a cumulative correction relative to the captured baseline, never the current table.
     public func apply(_ gains: RGBGains, relativeTo snapshot: DisplayTransferSnapshot) throws {
-        guard snapshot.displayID == displayID else { throw DisplayOutputError.writeFailed(-1) }
+        guard snapshot.displayID == displayID else {
+            throw DisplayOutputError.writeFailed(-1)
+        }
         let corrected = DisplayTransferSnapshot(
             displayID: displayID,
             red: GammaTable.scaledLinear(snapshot.red, by: gains.r, gamma: gamma),
             green: GammaTable.scaledLinear(snapshot.green, by: gains.g, gamma: gamma),
-            blue: GammaTable.scaledLinear(snapshot.blue, by: gains.b, gamma: gamma)
+            blue: GammaTable.scaledLinear(snapshot.blue, by: gains.b, gamma: gamma),
         )
         try restore(corrected)
     }
 
     /// Restore only this display's exact captured tables, rather than global ColorSync defaults.
     public func restore(_ snapshot: DisplayTransferSnapshot) throws {
-        guard snapshot.displayID == displayID, snapshot.count > 0,
-              snapshot.green.count == snapshot.count, snapshot.blue.count == snapshot.count else {
+        guard
+            snapshot.displayID == displayID, !snapshot.isEmpty,
+            snapshot.green.count == snapshot.count, snapshot.blue.count == snapshot.count
+        else {
             throw DisplayOutputError.writeFailed(-1)
         }
-        let error = CGSetDisplayTransferByTable(displayID, UInt32(snapshot.count),
-            snapshot.red.map(Float.init), snapshot.green.map(Float.init), snapshot.blue.map(Float.init))
-        guard error == .success else { throw DisplayOutputError.writeFailed(error.rawValue) }
+        let error = CGSetDisplayTransferByTable(
+            displayID,
+            UInt32(snapshot.count),
+            snapshot.red.map(Float.init),
+            snapshot.green.map(Float.init),
+            snapshot.blue.map(Float.init),
+        )
+        guard error == .success else {
+            throw DisplayOutputError.writeFailed(error.rawValue)
+        }
     }
 
-    public func reset() throws {
+    public func reset() {
         CGDisplayRestoreColorSyncSettings()
     }
 }

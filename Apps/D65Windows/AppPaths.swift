@@ -15,10 +15,24 @@ enum AppPaths {
         return local.appendingPathComponent("D65", isDirectory: true)
     }()
 
-    static var corrections: URL { base.appendingPathComponent("Corrections.json") }
-    static var spectra: URL { base.appendingPathComponent("PrimarySpectra.json") }
-    static var journal: URL { base.appendingPathComponent("TableJournal.json") }
-    static var experiments: URL { base.appendingPathComponent("Experiments", isDirectory: true) }
-    static var log: URL { base.appendingPathComponent("Logs", isDirectory: true).appendingPathComponent("d65.log") }
+    static var corrections: URL {
+        base.appendingPathComponent("Corrections.json")
+    }
+
+    static var spectra: URL {
+        base.appendingPathComponent("PrimarySpectra.json")
+    }
+
+    static var journal: URL {
+        base.appendingPathComponent("TableJournal.json")
+    }
+
+    static var experiments: URL {
+        base.appendingPathComponent("Experiments", isDirectory: true)
+    }
+
+    static var log: URL {
+        base.appendingPathComponent("Logs", isDirectory: true).appendingPathComponent("d65.log")
+    }
 }
 #endif

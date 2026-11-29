@@ -23,10 +23,21 @@ enum LinkEvent: Equatable {
 
 /// Public networking boundary; private ALS acquisition stays in the local experiment sources.
 /// The connection outlives sessions and reconnects on its own, so the phone can stay face-down.
-@MainActor final class LinkClient {
+@MainActor
+final class LinkClient {
+    private static var deviceModel: String {
+        var info = utsname()
+        uname(&info)
+        let capacity = MemoryLayout.size(ofValue: info.machine)
+        return withUnsafePointer(to: &info.machine) { machine in
+            machine.withMemoryRebound(to: CChar.self, capacity: capacity) { String(cString: $0) }
+        }
+    }
+
     var onStatus: ((String) -> Void)?
     var onMessage: ((String) -> Void)?
     var onEvent: ((LinkEvent) -> Void)?
+
     private var browser: NWBrowser?
     private var connection: NWConnection?
     private var buffer = Data()
@@ -35,47 +46,62 @@ enum LinkEvent: Equatable {
     private var savedBrightness: CGFloat?
     private var wanted = false
     private var refusedUntil: Date?
-    var isConnected: Bool { connection != nil }
-    /// True while the Mac is collecting samples, during placement or a patch.
-    var isSampling: Bool { request != nil || placementID != nil }
+
+    var isConnected: Bool {
+        connection != nil
+    }
 
     func start() {
         wanted = true
-        guard browser == nil else { return }
+        guard browser == nil else {
+            return
+        }
         let parameters = NWParameters.tcp
         parameters.includePeerToPeer = true
-        let browser = NWBrowser(for: .bonjour(type: Link.serviceType, domain: nil), using: parameters)
-        self.browser = browser
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        let newBrowser = NWBrowser(for: .bonjour(type: Link.serviceType, domain: nil), using: parameters)
+        browser = newBrowser
+        newBrowser.browseResultsChangedHandler = { [weak self] results, _ in
             Task { @MainActor in self?.connectIfNeeded(results, parameters: parameters) }
         }
-        browser.stateUpdateHandler = { [weak self] state in
+        newBrowser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 switch state {
-                case .failed(let error), .waiting(let error):
-                    let text: String
-                    if case .dns(let code) = error, code == -65570 { text = "Local Network access is off for D65 Probe." }
-                    else { text = "Can’t search the local network: \(error)" }
-                    self?.onStatus?(text); self?.onEvent?(.browseFailed(text))
-                default: break
+                case let .failed(error), let .waiting(error):
+                    let text = if
+                        case let .dns(code) = error,
+                        code == -65_570
+                    {
+                        "Local Network access is off for D65 Probe."
+                    } else {
+                        "Can’t search the local network: \(error)"
+                    }
+                    self?.onStatus?(text)
+                    self?.onEvent?(.browseFailed(text))
+
+                default:
+                    break
                 }
             }
         }
-        browser.start(queue: .main)
-        onStatus?("Searching for D65…"); onEvent?(.searching)
+        newBrowser.start(queue: .main)
+        onStatus?("Searching for D65…")
+        onEvent?(.searching)
     }
 
     func stop() {
         wanted = false
-        browser?.cancel(); browser = nil
+        browser?.cancel()
+        browser = nil
         drop()
         onStatus?("Disconnected")
     }
 
     /// Sample from the sensor. During placement it is a preview; during a patch it is tagged.
-    func sendSample(_ sample: MeasurementSample, stable: Bool = true) {
+    func sendSample(_ sample: MeasurementSample, stable: Bool) {
         if let request {
-            guard stable else { return }
+            guard stable else {
+                return
+            }
             send(.taggedSample(sessionID: request.sessionID, patchID: request.patchID, sample: sample))
         } else if let placementID {
             send(.previewSample(sessionID: placementID, sample: sample, stable: stable))
@@ -83,38 +109,59 @@ enum LinkEvent: Equatable {
     }
 
     func sendAlignment(_ reading: DepthAlignmentReading) {
-        guard let placementID else { return }
+        guard let placementID else {
+            return
+        }
         send(.depthAlignment(sessionID: placementID, reading: reading))
     }
 
     /// The phone lies face-down while sampling; its own light must not reach the sensor.
     func restoreBrightness() {
-        if let savedBrightness { UIScreen.main.brightness = savedBrightness }
+        if let savedBrightness {
+            UIScreen.main.brightness = savedBrightness
+        }
         savedBrightness = nil
     }
 
     private func dim() {
-        if savedBrightness == nil { savedBrightness = UIScreen.main.brightness }
+        if savedBrightness == nil {
+            savedBrightness = UIScreen.main.brightness
+        }
         UIScreen.main.brightness = 0.01
     }
 
     private func connectIfNeeded(_ results: Set<NWBrowser.Result>, parameters: NWParameters) {
-        guard wanted, connection == nil, let result = results.first else { return }
-        if let refusedUntil, refusedUntil > Date() { return }
+        guard wanted, connection == nil, let result = results.first else {
+            return
+        }
+        if let refusedUntil, refusedUntil > Date() {
+            return
+        }
         let candidate = NWConnection(to: result.endpoint, using: parameters)
-        connection = candidate; buffer.removeAll()
+        connection = candidate
+        buffer.removeAll()
         candidate.stateUpdateHandler = { [weak self, weak candidate] state in
             Task { @MainActor in
-                guard let self, let candidate, self.connection === candidate else { return }
+                guard let self, let candidate, self.connection === candidate else {
+                    return
+                }
                 switch state {
                 case .ready:
-                    self.onStatus?("Connected"); self.onEvent?(.connected)
-                    self.send(.helloV2(deviceModel: Self.deviceModel,
-                        build: "probe \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"); iOS \(UIDevice.current.systemVersion)",
-                        protocolVersion: Link.protocolVersion))
+                    self.onStatus?("Connected")
+                    self.onEvent?(.connected)
+                    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+                    self.send(.helloV2(
+                        deviceModel: Self.deviceModel,
+                        build: "probe \(version); iOS \(UIDevice.current.systemVersion)",
+                        protocolVersion: Link.protocolVersion,
+                    ))
                     self.receive(candidate)
-                case .failed, .cancelled: self.lost()
-                default: break
+
+                case .failed, .cancelled:
+                    self.lost()
+
+                default:
+                    break
                 }
             }
         }
@@ -125,85 +172,139 @@ enum LinkEvent: Equatable {
     private func lost() {
         let wasConnected = connection != nil
         drop()
-        if wasConnected { onStatus?("Disconnected"); onEvent?(.disconnected) }
-        guard wanted else { return }
-        browser?.cancel(); browser = nil
+        if wasConnected {
+            onStatus?("Disconnected")
+            onEvent?(.disconnected)
+        }
+        guard wanted else {
+            return
+        }
+        browser?.cancel()
+        browser = nil
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(refusedUntil.map { max(1, $0.timeIntervalSinceNow) } ?? 1))
-            if self.wanted, self.connection == nil { self.start() }
+            if self.wanted, self.connection == nil {
+                self.start()
+            }
         }
     }
 
     private func drop() {
-        connection?.cancel(); connection = nil
-        buffer.removeAll(); request = nil; placementID = nil
+        connection?.cancel()
+        connection = nil
+        buffer.removeAll()
+        request = nil
+        placementID = nil
         restoreBrightness()
     }
 
-    private static var deviceModel: String {
-        var info = utsname()
-        uname(&info)
-        let capacity = MemoryLayout.size(ofValue: info.machine)
-        return withUnsafePointer(to: &info.machine) {
-            $0.withMemoryRebound(to: CChar.self, capacity: capacity) { String(cString: $0) }
-        }
-    }
-
     private func receive(_ candidate: NWConnection) {
-        candidate.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
-            Task { @MainActor in
-                guard let self, self.connection === candidate else { return }
-                if let data {
-                    self.buffer.append(data)
-                    do { for message in try MessageFraming.drain(&self.buffer) { self.handle(message) } }
-                    catch { self.onMessage?("Invalid message: \(error)"); self.lost(); return }
+        candidate
+            .receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) { [weak self] data, _, complete, error in
+                Task { @MainActor in
+                    guard let self, self.connection === candidate else {
+                        return
+                    }
+                    if let data {
+                        self.buffer.append(data)
+                        do {
+                            for message in try MessageFraming.drain(&self.buffer) {
+                                self.handle(message)
+                            }
+                        } catch {
+                            self.onMessage?("Invalid message: \(error)")
+                            self.lost()
+                            return
+                        }
+                    }
+                    if complete || error != nil {
+                        self.lost()
+                    } else {
+                        self.receive(candidate)
+                    }
                 }
-                if complete || error != nil { self.lost() }
-                else { self.receive(candidate) }
             }
-        }
     }
 
     private func send(_ message: CalibrationMessage) {
-        guard let data = try? MessageFraming.encode(message) else { return }
-        connection?.send(content: data, completion: .contentProcessed { _ in })
+        guard let data = try? MessageFraming.encode(message) else {
+            return
+        }
+        connection?.send(content: data, completion: .contentProcessed { _ in
+            // Not handled here: a broken connection reaches lost() through its state handler or receive().
+        })
     }
 
     private func handle(_ message: CalibrationMessage) {
         switch message {
-        case .placementRequest(let id):
-            placementID = id; dim()
+        case let .placementRequest(id):
+            placementID = id
+            dim()
             onEvent?(.placementStarted)
-        case .placementEnd(let id):
-            if placementID == id { placementID = nil }
-            if request == nil { onEvent?(.placementEnded) }
-        case .measurementRequest(let request):
+
+        case let .placementEnd(id):
+            endPlacement(id)
+
+        case let .measurementRequest(request):
             dim()
             self.request = request
             onEvent?(.sampleWindowOpened(request))
             onMessage?(request.phase)
-        case .measurementEnd(let sessionID, let patchID):
-            if let current = request, current.sessionID == sessionID, current.patchID == patchID {
-                request = nil
-                onEvent?(.sampleWindowClosed(current))
-            }
-        case .progress(let phase, let fraction):
+
+        case let .measurementEnd(sessionID, patchID):
+            endSampleWindow(sessionID: sessionID, patchID: patchID)
+
+        case let .progress(phase, fraction):
             onEvent?(.measuring(phase: phase, fraction: fraction))
+
         case .sessionEnded:
-            request = nil; placementID = nil
-            restoreBrightness(); onEvent?(.sessionEnded)
-        case .result(let gains, let before, let after, let verdict):
+            request = nil
+            placementID = nil
+            restoreBrightness()
+            onEvent?(.sessionEnded)
+
+        case let .result(gains, before, after, verdict):
             onMessage?(String(format: "%@ R=%.3f G=%.3f B=%.3f", verdict.rawValue, gains.r, gains.g, gains.b))
-            request = nil; restoreBrightness()
+            request = nil
+            restoreBrightness()
             onEvent?(.result(verdict: verdict, before: before, after: after))
-        case .failure(let code, let message):
-            onMessage?(message); request = nil; restoreBrightness()
-            // A busy or incompatible Mac would refuse again at once; back off before retrying.
-            if code == LinkFailure.busy.rawValue || code == LinkFailure.incompatible.rawValue {
-                refusedUntil = Date().addingTimeInterval(code == LinkFailure.busy.rawValue ? 10 : 3600)
-            }
-            onEvent?(.failure(code: code, message: message))
-        default: break
+
+        case let .failure(code, message):
+            handleFailure(code: code, message: message)
+
+        default:
+            break
         }
+    }
+
+    /// The Mac ended placement `id`: it is forgotten if it is the current one, and the UI hears of it
+    /// unless a patch is being measured.
+    private func endPlacement(_ id: UUID) {
+        if placementID == id {
+            placementID = nil
+        }
+        if request == nil {
+            onEvent?(.placementEnded)
+        }
+    }
+
+    /// The Mac ended a patch; only the patch being measured closes the sample window.
+    private func endSampleWindow(sessionID: UUID, patchID: UUID) {
+        if let current = request, current.sessionID == sessionID, current.patchID == patchID {
+            request = nil
+            onEvent?(.sampleWindowClosed(current))
+        }
+    }
+
+    /// The Mac sent a failure code: the patch request is dropped and the screen restored.
+    private func handleFailure(code: Int, message: String) {
+        onMessage?(message)
+        request = nil
+        restoreBrightness()
+        // A busy or incompatible Mac would refuse again at once; back off before retrying.
+        if code == LinkFailure.busy.rawValue || code == LinkFailure.incompatible.rawValue {
+            refusedUntil = Date().addingTimeInterval(code == LinkFailure.busy.rawValue ? 10 : 3_600)
+        }
+        onEvent?(.failure(code: code, message: message))
     }
 }

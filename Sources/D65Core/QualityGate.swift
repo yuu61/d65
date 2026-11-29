@@ -1,12 +1,10 @@
-import Foundation
-
 public enum CalibrationVerdict: String, Codable, Sendable {
     /// Display was already close enough; install identity gains.
-    case confirmed
+    case confirmed = "confirmed"
     /// Correction measurably improved the white point.
-    case improved
+    case improved = "improved"
     /// Correction did not help enough; do not apply it.
-    case rejected
+    case rejected = "rejected"
 }
 
 /// Acceptance thresholds for a white-point correction.
@@ -25,7 +23,7 @@ public struct QualityGate: Codable, Sendable {
     public init(
         minimumPreCorrectionDeltaE: Double = 2.5,
         maximumPostCorrectionDeltaE: Double = 5.0,
-        maximumLuminanceLoss: Double = 0.20
+        maximumLuminanceLoss: Double = 0.20,
     ) {
         self.minimumPreCorrectionDeltaE = minimumPreCorrectionDeltaE
         self.maximumPostCorrectionDeltaE = maximumPostCorrectionDeltaE
