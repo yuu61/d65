@@ -1,0 +1,14 @@
+# shfmt 3.14.1 は、整形の設定をこのファイルの [*.sh] から読む。
+# ほかの種類のファイルの設定は置いていない（Swift は .swiftformat、Python は ruff.toml が受け持つ）。
+
+root = true
+
+# シェルスクリプト。scripts/ のもとの書き方に合わせてある。
+[*.sh]
+# 字下げは空白 2 つ。
+indent_style = space
+indent_size = 2
+# case の選択肢は、case から 1 段下げる。
+switch_case_indent = true
+# 行を分けるとき、&& と || と | は次の行の先頭に置く。
+binary_next_line = true

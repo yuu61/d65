@@ -13,10 +13,15 @@ cd "$(dirname "$0")/.."
 tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
 case "${1:-marketing}" in
   marketing)
-    version=${tag#v}; version=${version%%-*}
-    echo "${version:-0.0.0}" ;;
+    version=${tag#v}
+    version=${version%%-*}
+    echo "${version:-0.0.0}"
+    ;;
   build) git rev-list --count HEAD 2>/dev/null || echo 0 ;;
   revision) git describe --tags --always --dirty 2>/dev/null || echo unknown ;;
   tag) echo "${tag:-none}" ;;
-  *) echo "usage: $0 [marketing|build|revision|tag]" >&2; exit 2 ;;
+  *)
+    echo "usage: $0 [marketing|build|revision|tag]" >&2
+    exit 2
+    ;;
 esac
