@@ -123,7 +123,6 @@ struct SettingsView: View {
         .tint(Theme.accent)
     }
 
-    /// `tab` is the tab shown first; the debug showcase opens History directly.
     init(agent: AgentModel, tab: Tab) {
         self.agent = agent
         _tab = State(initialValue: tab)
