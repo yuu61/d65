@@ -11,6 +11,15 @@ import WinSDK
 final class PageView {
     enum Tone: Equatable { case primary, secondary, warning, strong }
 
+    /// A slider row: a labelled track from 0 to `maximum` with its thumb at `position`.
+    struct Slider: Equatable {
+        let id: Int32
+        let label: String
+        let maximum: Int
+        let position: Int
+        let enabled: Bool
+    }
+
     enum Row: Equatable {
         case text(String, Tone)
         case heading(String)
@@ -18,7 +27,15 @@ final class PageView {
         case check(id: Int32, title: String, checked: Bool, enabled: Bool)
         case progress(Double)
         case link(id: Int32, title: String)
-        case slider(id: Int32, label: String, maximum: Int, position: Int, enabled: Bool)
+        case slider(Slider)
+    }
+
+    /// What a slider reports as it moves.
+    struct SliderMove {
+        let id: Int32
+        let position: Int
+        /// The mouse was released or a key step was made, which is when a value should be applied.
+        let ended: Bool
     }
 
     struct Button: Equatable {
@@ -66,8 +83,11 @@ final class PageView {
 
     private static func id(of row: Row) -> Int32? {
         switch row {
-        case let .picker(id, _, _, _), let .check(id, _, _, _), let .link(id, _), let .slider(id, _, _, _, _):
+        case let .picker(id, _, _, _), let .check(id, _, _, _), let .link(id, _):
             id
+
+        case let .slider(slider):
+            slider.id
 
         case .text, .heading, .progress:
             nil
@@ -101,8 +121,8 @@ final class PageView {
         case let .link(id, _):
             "link \(id)"
 
-        case let .slider(id, _, maximum, _, _):
-            "slider \(id) \(maximum)"
+        case let .slider(slider):
+            "slider \(slider.id) \(slider.maximum)"
         }
     }
 
@@ -202,18 +222,18 @@ final class PageView {
 
     /// WM_CTLCOLORSTATIC: each text in its tone, on the window colour.
     func colour(_ wParam: WPARAM, _ lParam: LPARAM) -> LRESULT? {
-        guard let dc = HDC(bitPattern: Int(bitPattern: UInt(wParam))) else {
+        guard let deviceContext = HDC(bitPattern: Int(bitPattern: UInt(wParam))) else {
             return nil
         }
         let tone = tones[UInt(bitPattern: Int(lParam))] ?? .primary
-        SetTextColor(dc, Self.colour(tone))
-        SetBkColor(dc, GetSysColor(Int32(COLOR_WINDOW)))
+        SetTextColor(deviceContext, Self.colour(tone))
+        SetBkColor(deviceContext, GetSysColor(Int32(COLOR_WINDOW)))
         return LRESULT(Int(bitPattern: GetSysColorBrush(Int32(COLOR_WINDOW))))
     }
 
     /// A slider moved: show its value as it goes. Returns the slider's id and position, and whether
     /// the move has ended (mouse released or a key step), which is when a value should be applied.
-    func sliderMoved(_ wParam: WPARAM, _ lParam: LPARAM) -> (id: Int32, position: Int, ended: Bool)? {
+    func sliderMoved(_ wParam: WPARAM, _ lParam: LPARAM) -> SliderMove? {
         guard
             let slider = HWND(bitPattern: Int(lParam)), let id = id(of: slider),
             let index = page?.rows.firstIndex(where: { Self.id(of: $0) == id })
@@ -225,7 +245,7 @@ final class PageView {
             setText(value, "\(position)")
         }
         let code = Int32(wParam & 0xFFFF)
-        return (id, position, code == Int32(TB_ENDTRACK))
+        return SliderMove(id: id, position: position, ended: code == Int32(TB_ENDTRACK))
     }
 
     func textWidth(_ text: String) -> Int32 {
@@ -275,19 +295,19 @@ final class PageView {
             case let .link(id, title):
                 controls[.row(index)] = child("BUTTON", title, style: 0x0001_0000, id: id)
 
-            case let .slider(id, label, maximum, position, enabled):
-                controls[.label(index)] = child("STATIC", label, style: 0x80, tone: .secondary)
+            case let .slider(slider):
+                controls[.label(index)] = child("STATIC", slider.label, style: 0x80, tone: .secondary)
                 // TBS_NOTICKS | WS_TABSTOP
-                let slider = child(TRACKBAR_CLASSW, nil, style: 0x0010 | 0x0001_0000, id: id)
-                SendMessageW(slider, UINT(TBM_SETRANGEMIN), 0, 0)
-                SendMessageW(slider, UINT(TBM_SETRANGEMAX), 1, LPARAM(maximum))
-                SendMessageW(slider, UINT(TBM_SETPAGESIZE), 0, LPARAM(max(1, maximum / 10)))
-                SendMessageW(slider, UINT(TBM_SETPOS), 1, LPARAM(position))
-                EnableWindow(slider, enabled)
-                controls[.row(index)] = slider
+                let trackbar = child(TRACKBAR_CLASSW, nil, style: 0x0010 | 0x0001_0000, id: slider.id)
+                SendMessageW(trackbar, UINT(TBM_SETRANGEMIN), 0, 0)
+                SendMessageW(trackbar, UINT(TBM_SETRANGEMAX), 1, LPARAM(slider.maximum))
+                SendMessageW(trackbar, UINT(TBM_SETPAGESIZE), 0, LPARAM(max(1, slider.maximum / 10)))
+                SendMessageW(trackbar, UINT(TBM_SETPOS), 1, LPARAM(slider.position))
+                EnableWindow(trackbar, slider.enabled)
+                controls[.row(index)] = trackbar
                 controls[.value(index)] = child(
                     "STATIC",
-                    "\(position)",
+                    "\(slider.position)",
                     style: 0x80 | 0x2 /* SS_RIGHT */,
                     tone: .secondary,
                 )
@@ -341,18 +361,18 @@ final class PageView {
             case let .link(_, title):
                 setText(control, title)
 
-            case let .slider(_, label, _, position, enabled):
+            case let .slider(slider):
                 if let labelControl = controls[.label(index)] {
-                    setText(labelControl, label)
+                    setText(labelControl, slider.label)
                 }
                 // Only a changed model value moves the thumb, so a drag in progress isn't undone.
-                if case let .slider(_, _, _, oldPosition, _)? = old, oldPosition != position {
-                    SendMessageW(control, UINT(TBM_SETPOS), 1, LPARAM(position))
+                if case let .slider(oldSlider)? = old, oldSlider.position != slider.position {
+                    SendMessageW(control, UINT(TBM_SETPOS), 1, LPARAM(slider.position))
                     if let value = controls[.value(index)] {
-                        setText(value, "\(position)")
+                        setText(value, "\(slider.position)")
                     }
                 }
-                EnableWindow(control, enabled)
+                EnableWindow(control, slider.enabled)
             }
         }
         for button in page.buttons {
@@ -566,16 +586,16 @@ final class PageView {
 
     private func measure(_ text: String, font: HFONT?, width: Int32, singleLine: Bool = false) -> RECT {
         var rect = RECT(left: 0, top: 0, right: width, bottom: 0)
-        guard let dc = GetDC(parent) else {
+        guard let deviceContext = GetDC(parent) else {
             return rect
         }
-        defer { ReleaseDC(parent, dc) }
-        let old = SelectObject(dc, font)
-        defer { SelectObject(dc, old) }
+        defer { ReleaseDC(parent, deviceContext) }
+        let old = SelectObject(deviceContext, font)
+        defer { SelectObject(deviceContext, old) }
         var characters = wide(text.isEmpty ? " " : text)
         // DT_CALCRECT | DT_NOPREFIX, wrapping unless one line is asked for.
         let format = UINT(0x400 | 0x800) | (singleLine ? UINT(0x20) : UINT(0x10))
-        DrawTextW(dc, &characters, -1, &rect, format)
+        DrawTextW(deviceContext, &characters, -1, &rect, format)
         return rect
     }
 }

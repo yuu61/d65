@@ -13,7 +13,10 @@ import WinSDK
 /// step as a page of rows, which `PageView` shows.
 @MainActor
 final class SessionWindow {
-    enum Control: Int32 {
+    private typealias Row = PageView.Row
+    private typealias Button = PageView.Button
+
+    private enum Control: Int32 {
         case display = 100
         case metric = 101
         case viewer = 102
@@ -31,9 +34,6 @@ final class SessionWindow {
         case done = 127
         case resetColours = 128
     }
-
-    private typealias Row = PageView.Row
-    private typealias Button = PageView.Button
 
     private static var windows: [UInt: SessionWindow] = [:]
     private static let className: UnsafeMutablePointer<UInt16> = {
@@ -151,8 +151,8 @@ final class SessionWindow {
             return
         }
         closing = true
-        let flow = flow
-        Task { await flow.shutdown() }
+        let sessionFlow = flow
+        Task { await sessionFlow.shutdown() }
         view?.destroy()
         view = nil
         if let handle {
@@ -175,7 +175,8 @@ final class SessionWindow {
         case .prepare:
             rows.append(.heading("Calibrate a display"))
             let names = flow.displays.map { display in
-                "\(display.name) — \(display.width) × \(display.height) · \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? " · built-in" : "")"
+                "\(display.name) — \(display.width) × \(display.height) · \(Int(display.refreshRate.rounded())) Hz"
+                    + (display.isBuiltin ? " · built-in" : "")
             }
             rows.append(.picker(
                 id: Control.display.rawValue,
@@ -186,8 +187,8 @@ final class SessionWindow {
             rows.append(.text("Monitor controls: \(flow.monitorSettingsText). Takes about 40 seconds.", .secondary))
             rows.append(.text(
                 "Dim the room. Strong ambient light makes the blue patch unmeasurable. Leave contrast and the picture "
-                    + "preset as they are: D65 records them, and changing either later makes the correction stale. You’ll press "
-                    + "the iPhone face-down against the screen, inside an outline.",
+                    + "preset as they are: D65 records them, and changing either later makes the correction stale. "
+                    + "You’ll press the iPhone face-down against the screen, inside an outline.",
                 .primary,
             ))
             rows.append(.picker(
@@ -225,10 +226,12 @@ final class SessionWindow {
             if let notice = flow.notice {
                 rows.append(.text(notice, .warning))
             }
-            return (PageView.Page(rows: rows, buttons: [
+            let buttons = [
                 button(.cancel, "Cancel"),
                 button(.next, "Continue", isDefault: true, enabled: flow.selected != nil && flow.whiteTarget != nil),
-            ], hint: "Built-in displays are listed but not suggested"), .cancel)
+            ]
+            let hint = "Built-in displays are listed but not suggested"
+            return (PageView.Page(rows: rows, buttons: buttons, hint: hint), .cancel)
 
         case .connect:
             rows.append(.heading("Open D65 Probe on your iPhone"))
@@ -259,8 +262,8 @@ final class SessionWindow {
         case .place:
             rows.append(.heading("Place the phone on the outline"))
             rows.append(.text(
-                "Press the front of the iPhone flat against \(flow.selected?.name ?? "the display"), inside the outline, "
-                    + "top edge up. Measuring starts when the readings settle.",
+                "Press the front of the iPhone flat against \(flow.selected?.name ?? "the display"), inside the "
+                    + "outline, top edge up. Measuring starts when the readings settle.",
                 .secondary,
             ))
             let probe = flow.probe.map { "\($0.model) · \($0.build)" } ?? "–"
@@ -275,20 +278,17 @@ final class SessionWindow {
                 rows.append(.text(notice, .warning))
             }
             let blocked = flow.placement.alignment?.blocksColourSampling == true
-            return (PageView.Page(rows: rows, buttons: [
-                button(.back, "Back"),
-                button(.startNow, "Start Now", isDefault: true, enabled: !blocked),
-            ], hint: blocked ? "Finish depth alignment on the iPhone" : "Return starts now · Esc goes back"), .back)
+            let buttons = [button(.back, "Back"), button(.startNow, "Start Now", isDefault: true, enabled: !blocked)]
+            let hint = blocked ? "Finish depth alignment on the iPhone" : "Return starts now · Esc goes back"
+            return (PageView.Page(rows: rows, buttons: buttons, hint: hint), .back)
 
         case .measure:
             rows.append(.heading(flow.measureTitle))
             rows.append(.progress(Double(min(flow.patchIndex, flow.patchCount)) / Double(max(flow.patchCount, 1))))
             for pass in flow.passes {
                 let white = Self.cct(pass.measured.chromaticity?.correlatedColorTemperature())
-                rows.append(.text(
-                    "Pass \(pass.number) · white \(white) · \(flow.metric.label) \(String(format: "%.2f", pass.deltaE))",
-                    .primary,
-                ))
+                let deltaE = String(format: "%.2f", pass.deltaE)
+                rows.append(.text("Pass \(pass.number) · white \(white) · \(flow.metric.label) \(deltaE)", .primary))
             }
             if let pass = flow.verifyingPass {
                 rows.append(.text("Pass \(pass) · measuring white…", .secondary))
@@ -313,7 +313,8 @@ final class SessionWindow {
             if let saveError = flow.saveError {
                 rows.append(.text("The session record couldn’t be saved: \(saveError)", .warning))
             }
-            let unit = "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")"
+            let viewer = record.viewerObserver.map { " (\($0.rawValue))" } ?? ""
+            let unit = "\(record.configuration.metric.label) to D65\(viewer)"
             if record.bestGains?.isIdentity == false {
                 rows.append(.text(
                     "\(unit): \(StatusText.deltaE(record.baselineDeltaE)) → \(StatusText.deltaE(record.bestDeltaE))",
@@ -323,13 +324,14 @@ final class SessionWindow {
                 rows.append(.text("\(unit): \(StatusText.deltaE(record.baselineDeltaE))", .primary))
             }
             if let gains = record.bestGains, !gains.isIdentity {
-                rows.append(.text(String(
+                let change = String(
                     format: "Brightness %+.0f %% · gains R %.3f G %.3f B %.3f",
                     (gains.luminanceScale - 1) * 100,
                     gains.r,
                     gains.g,
                     gains.b,
-                ), .secondary))
+                )
+                rows.append(.text(change, .secondary))
             }
             if let suggestion = summary.suggestion {
                 rows.append(.text(suggestion, .primary))
@@ -339,14 +341,8 @@ final class SessionWindow {
                 .secondary,
             ))
             if summary.tone == .critical {
-                return (
-                    PageView.Page(rows: rows, buttons: [button(
-                        .resetColours,
-                        "Reset Display Colours",
-                        isDefault: true,
-                    )]),
-                    nil,
-                )
+                let reset = button(.resetColours, "Reset Display Colours", isDefault: true)
+                return (PageView.Page(rows: rows, buttons: [reset]), nil)
             }
             if summary.canKeep {
                 rows.append(.check(
@@ -355,10 +351,9 @@ final class SessionWindow {
                     checked: flow.comparing,
                     enabled: true,
                 ))
-                return (PageView.Page(rows: rows, buttons: [
-                    button(.discard, "Discard"),
-                    button(.keep, "Keep Correction", isDefault: true),
-                ], hint: "Tick “Show the original” to compare"), .discard)
+                let choices = [button(.discard, "Discard"), button(.keep, "Keep Correction", isDefault: true)]
+                let hint = "Tick “Show the original” to compare"
+                return (PageView.Page(rows: rows, buttons: choices, hint: hint), .discard)
             }
             var buttons: [Button] = []
             if summary.canRetry {
@@ -455,8 +450,8 @@ final class SessionWindow {
             switch id {
             case Int32(IDOK):
                 if
-                    let id = view?.page?.buttons.first(where: { $0.isDefault && $0.enabled })?.id,
-                    let control = Control(rawValue: id)
+                    let defaultID = view?.page?.buttons.first(where: { $0.isDefault && $0.enabled })?.id,
+                    let control = Control(rawValue: defaultID)
                 {
                     perform(control)
                 }

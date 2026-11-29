@@ -10,9 +10,9 @@ final class FileLog: AgentLog, @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
     private let formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
+        let iso8601 = ISO8601DateFormatter()
+        iso8601.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return iso8601
     }()
 
     init(url: URL) {

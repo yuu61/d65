@@ -28,8 +28,15 @@ enum StartAtSignIn {
             name.withWide { name in
                 if enabled {
                     let value = wide("\"\(executable)\"")
-                    return value.withUnsafeBytes {
-                        RegSetKeyValueW(Registry.currentUser, key, name, DWORD(REG_SZ), $0.baseAddress, DWORD($0.count))
+                    return value.withUnsafeBytes { bytes in
+                        RegSetKeyValueW(
+                            Registry.currentUser,
+                            key,
+                            name,
+                            DWORD(REG_SZ),
+                            bytes.baseAddress,
+                            DWORD(bytes.count),
+                        )
                     }
                 }
                 return RegDeleteKeyValueW(Registry.currentUser, key, name)
@@ -196,7 +203,8 @@ final class TrayApp {
             return "D65 · \(held) display\(held == 1 ? "" : "s") corrected"
 
         case .idle:
-            return agent.rows.contains { $0.correction != nil } ? "D65 · corrections off" : "D65 · no display calibrated"
+            let calibrated = agent.rows.contains { $0.correction != nil }
+            return calibrated ? "D65 · corrections off" : "D65 · no display calibrated"
         }
     }
 
@@ -242,17 +250,22 @@ final class TrayApp {
         }
         log.lifecycle("D65 for Windows started from \(Self.executablePath); data in \(AppPaths.base.path)")
         taskbarCreated = "TaskbarCreated".withWide { RegisterWindowMessageW($0) }
-        window.onMessage = { [unowned self] message, wParam, lParam in receive(message, wParam, lParam) }
+        window.onMessage = { [weak self] message, wParam, lParam in
+            guard let self else {
+                return nil
+            }
+            return receive(message, wParam, lParam)
+        }
         tray = TrayIcon(window: handle)
         agent.start()
         refreshTray()
         observeAgent()
         SetTimer(handle, Timer.poll, UINT(CorrectionAgent.pollInterval * 1_000), nil)
         // Monitors going dark and coming back, which the system's own sleep and wake don't cover.
-        var displayState = Self.consoleDisplayState
+        var settingGUID = Self.consoleDisplayState
         powerNotification = RegisterPowerSettingNotification(
             handle,
-            &displayState,
+            &settingGUID,
             DWORD(0), /* DEVICE_NOTIFY_WINDOW_HANDLE */
         )
     }
@@ -270,17 +283,18 @@ final class TrayApp {
         }
         log.lifecycle("stopping (\(reason)); \(failures) display(s) could not be restored")
         if failures > 0, reason == "quit" {
-            "D65 couldn’t restore \(failures) display(s). Use Reset Display Colours, or restart, to return them to the system’s ramp."
-                .withWide { text in
-                    "D65".withWide { title in
-                        _ = MessageBoxW(
-                            nil,
-                            text,
-                            title,
-                            UINT(MB_ICONWARNING | MB_OK),
-                        )
-                    }
+            let warning = "D65 couldn’t restore \(failures) display(s). Use Reset Display Colours, or restart, "
+                + "to return them to the system’s ramp."
+            warning.withWide { text in
+                "D65".withWide { title in
+                    _ = MessageBoxW(
+                        nil,
+                        text,
+                        title,
+                        UINT(MB_ICONWARNING | MB_OK),
+                    )
                 }
+            }
         }
     }
 
@@ -293,8 +307,8 @@ final class TrayApp {
     // MARK: Session
 
     private func makeFlow() -> SessionFlow {
-        let journal = journal
-        let flow = SessionFlow(
+        let agentJournal = journal
+        let made = SessionFlow(
             keeper: agent,
             platform: platform,
             spectraStore: PrimarySpectraStore(url: AppPaths.spectra),
@@ -305,13 +319,16 @@ final class TrayApp {
             CalibrationService.windows(
                 recordDirectory: AppPaths.experiments,
                 softwareRevision: SoftwareRevision.current,
-                journal: journal,
+                journal: agentJournal,
             )
         }
         // Remembered between sessions, as on the Mac.
-        flow.metric = WhiteErrorMetric(rawValue: UserDefaults.standard.string(forKey: "metric") ?? "") ?? .ciede2000
-        flow.viewer = Observer(rawValue: UserDefaults.standard.string(forKey: "viewer") ?? "") ?? .cie1931TwoDegree
-        flow.onCue = { [unowned self] cue in
+        made.metric = WhiteErrorMetric(rawValue: UserDefaults.standard.string(forKey: "metric") ?? "") ?? .ciede2000
+        made.viewer = Observer(rawValue: UserDefaults.standard.string(forKey: "viewer") ?? "") ?? .cie1931TwoDegree
+        made.onCue = { [weak self] cue in
+            guard let self else {
+                return
+            }
             switch cue {
             case .bringToFront:
                 sessionWindow?.bringToFront()
@@ -323,7 +340,7 @@ final class TrayApp {
                 sessionWindow?.moveAway(from: displayID)
             }
         }
-        return flow
+        return made
     }
 
     /// The session window alone, in one step with sample state; the agent never starts.
@@ -347,8 +364,16 @@ final class TrayApp {
             return
         }
         let opened = FlyoutWindow(agent: agent)
-        opened.onCalibrate = { [unowned self] in openSession() }
-        opened.onClosed = { [unowned self] in
+        opened.onCalibrate = { [weak self] in
+            guard let self else {
+                return
+            }
+            openSession()
+        }
+        opened.onClosed = { [weak self] in
+            guard let self else {
+                return
+            }
             flyout = nil
             flyoutClosedAt = Date()
         }
@@ -365,8 +390,18 @@ final class TrayApp {
         }
         flow.reloadDisplays()
         let session = SessionWindow(flow: flow)
-        session.onClosed = { [unowned self] in sessionWindow = nil }
-        session.onResetColours = { [unowned self] in agent.resetDisplayColours() }
+        session.onClosed = { [weak self] in
+            guard let self else {
+                return
+            }
+            sessionWindow = nil
+        }
+        session.onResetColours = { [weak self] in
+            guard let self else {
+                return
+            }
+            agent.resetDisplayColours()
+        }
         sessionWindow = session
         session.show()
     }
@@ -569,7 +604,8 @@ final class TrayApp {
                 return
             }
             let row = menuRows[index]
-            let question = "Remove the stored correction for \(row.display.name)? The display goes back to its own colours."
+            let question = "Remove the stored correction for \(row.display.name)? "
+                + "The display goes back to its own colours."
             let answer = question.withWide { text in
                 "D65".withWide { title in MessageBoxW(window.handle, text, title, UINT(MB_ICONQUESTION | MB_OKCANCEL)) }
             }

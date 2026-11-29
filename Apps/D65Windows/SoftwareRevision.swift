@@ -35,12 +35,12 @@ enum SoftwareRevision {
                     commit = head
                 }
                 guard
-                    let commit = commit?.trimmingCharacters(in: .whitespacesAndNewlines),
-                    commit.count >= 7
+                    let trimmed = commit?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    trimmed.count >= 7
                 else {
                     return nil
                 }
-                return String(commit.prefix(7)) + "-dev"
+                return String(trimmed.prefix(7)) + "-dev"
             }
             let parent = directory.deletingLastPathComponent()
             if parent.path == directory.path {
