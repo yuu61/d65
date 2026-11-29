@@ -3,7 +3,12 @@ import D65Measurement
 import XCTest
 
 final class DepthAlignmentTests: XCTestCase {
-    private let intrinsics = DepthCameraIntrinsics(fx: 600, fy: 600, cx: 320, cy: 240)
+    private let intrinsics = DepthCameraIntrinsics(
+        focalLengthX: 600,
+        focalLengthY: 600,
+        principalPointX: 320,
+        principalPointY: 240,
+    )
 
     func testFrontFacingPlaneHasCorrectDistanceAndZeroTilt() throws {
         let result = DepthAlignmentEstimator.estimate(plane(), intrinsics: intrinsics)
@@ -24,7 +29,7 @@ final class DepthAlignmentTests: XCTestCase {
     func testPixelCoordinatesAndIntrinsicsMustScaleTogether() throws {
         let pixels = plane(tiltDegrees: 15)
         let half = pixels.map { DepthPixel(x: $0.x / 2, y: $0.y / 2, meters: $0.meters) }
-        let k = DepthCameraIntrinsics(fx: 300, fy: 300, cx: 160, cy: 120)
+        let k = DepthCameraIntrinsics(focalLengthX: 300, focalLengthY: 300, principalPointX: 160, principalPointY: 120)
         let original = DepthAlignmentEstimator.estimate(pixels, intrinsics: intrinsics)
         let scaled = DepthAlignmentEstimator.estimate(half, intrinsics: k)
         XCTAssertEqual(try XCTUnwrap(original.distanceMeters), try XCTUnwrap(scaled.distanceMeters), accuracy: 1e-12)
@@ -41,7 +46,7 @@ final class DepthAlignmentTests: XCTestCase {
             XCTAssertTrue(result.blocksColourSampling)
         }
         XCTAssertEqual(DepthAlignmentEstimator.estimate([], intrinsics: intrinsics).status, .noReliableDepth)
-        let invalid = DepthCameraIntrinsics(fx: 0, fy: .nan, cx: 0, cy: 0)
+        let invalid = DepthCameraIntrinsics(focalLengthX: 0, focalLengthY: .nan, principalPointX: 0, principalPointY: 0)
         XCTAssertEqual(DepthAlignmentEstimator.estimate(plane(), intrinsics: invalid).status, .noReliableDepth)
     }
 

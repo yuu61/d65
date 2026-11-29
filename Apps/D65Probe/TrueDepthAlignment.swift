@@ -211,10 +211,10 @@ private final class TrueDepthCapture: NSObject, AVCaptureDepthDataOutputDelegate
         let matrix = calibration.intrinsicMatrix
         let scaleX = Double(width) / reference.width, scaleY = Double(height) / reference.height
         let intrinsics = DepthCameraIntrinsics(
-            fx: Double(matrix[0][0]) * scaleX,
-            fy: Double(matrix[1][1]) * scaleY,
-            cx: Double(matrix[2][0]) * scaleX,
-            cy: Double(matrix[2][1]) * scaleY,
+            focalLengthX: Double(matrix[0][0]) * scaleX,
+            focalLengthY: Double(matrix[1][1]) * scaleY,
+            principalPointX: Double(matrix[2][0]) * scaleX,
+            principalPointY: Double(matrix[2][1]) * scaleY,
         )
         var pixels: [DepthPixel] = []
         let rowBytes = CVPixelBufferGetBytesPerRow(depth)

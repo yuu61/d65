@@ -55,13 +55,13 @@ public struct DepthAlignmentReading: Codable, Hashable, Sendable {
 }
 
 public struct DepthCameraIntrinsics: Sendable {
-    public let fx: Double, fy: Double, cx: Double, cy: Double
+    public let focalLengthX: Double, focalLengthY: Double, principalPointX: Double, principalPointY: Double
 
-    public init(fx: Double, fy: Double, cx: Double, cy: Double) {
-        self.fx = fx
-        self.fy = fy
-        self.cx = cx
-        self.cy = cy
+    public init(focalLengthX: Double, focalLengthY: Double, principalPointX: Double, principalPointY: Double) {
+        self.focalLengthX = focalLengthX
+        self.focalLengthY = focalLengthY
+        self.principalPointX = principalPointX
+        self.principalPointY = principalPointY
     }
 }
 
@@ -109,7 +109,8 @@ public enum DepthAlignmentEstimator {
             message: "No reliable flat-surface depth. Use the outline and finish by contact.",
         )
         guard
-            [k.fx, k.fy, k.cx, k.cy].allSatisfy(\.isFinite), k.fx > 0, k.fy > 0,
+            [k.focalLengthX, k.focalLengthY, k.principalPointX, k.principalPointY].allSatisfy(\.isFinite),
+            k.focalLengthX > 0, k.focalLengthY > 0,
             pixels.count >= 16
         else {
             return unavailable
@@ -126,7 +127,11 @@ public enum DepthAlignmentEstimator {
         guard kept.count >= 16, Double(kept.count) / Double(pixels.count) >= 0.6 else {
             return unavailable
         }
-        let points = kept.map { SIMD3(($0.x - k.cx) / k.fx * $0.meters, ($0.y - k.cy) / k.fy * $0.meters, $0.meters) }
+        let points = kept.map { SIMD3(
+            ($0.x - k.principalPointX) / k.focalLengthX * $0.meters,
+            ($0.y - k.principalPointY) / k.focalLengthY * $0.meters,
+            $0.meters,
+        ) }
         let mean = points.reduce(SIMD3<Double>.zero, +) / Double(points.count)
         var xx = 0.0, xy = 0.0, yy = 0.0, xz = 0.0, yz = 0.0
         for point in points {
