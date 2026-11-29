@@ -216,7 +216,7 @@ extension DisplayStatus {
         case .paused:
             return .paused
 
-        case .none:
+        case .inactive:
             return .none
         }
     }

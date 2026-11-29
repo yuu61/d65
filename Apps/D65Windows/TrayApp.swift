@@ -226,7 +226,7 @@ final class TrayApp {
         case .paused:
             return "Off"
 
-        case .none:
+        case .inactive:
             return "Not held"
         }
     }

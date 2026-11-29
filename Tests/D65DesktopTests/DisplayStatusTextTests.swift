@@ -25,8 +25,8 @@ final class DisplayStatusTextTests: XCTestCase {
     }
 
     func testNotCalibrated() async {
-        XCTAssertEqual(status(nil, .none).statusLine, "Not calibrated")
-        XCTAssertEqual(status(nil, .none, builtin: true).statusLine, "Not calibrated · built-in")
+        XCTAssertEqual(status(nil, .inactive).statusLine, "Not calibrated")
+        XCTAssertEqual(status(nil, .inactive, builtin: true).statusLine, "Not calibrated · built-in")
     }
 
     func testStaleAndPausedAndPreviewing() async {

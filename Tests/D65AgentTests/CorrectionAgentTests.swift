@@ -361,7 +361,7 @@ final class CorrectionAgentTests: XCTestCase {
         agent.removeCorrection(for: k27.identity)
         XCTAssertTrue(platform.table(k27.id).isOriginal)
         XCTAssertNil(store.correction(for: k27.identity, modeSignature: k27.modeSignature))
-        XCTAssertEqual(agent.rows.map(\.hold), [.none])
+        XCTAssertEqual(agent.rows.map(\.hold), [.inactive])
         XCTAssertEqual(agent.summary, .idle)
     }
 

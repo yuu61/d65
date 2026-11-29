@@ -48,7 +48,7 @@ public struct WindowsGammaBackend: TransferTableBackend {
     public func restore(_ snapshot: DisplayTransferSnapshot) throws {
         guard
             snapshot.displayID == display.id,
-            snapshot.count > 0
+            !snapshot.isEmpty
         else {
             throw WindowsGammaError.writeFailed(display.deviceName)
         }

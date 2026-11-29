@@ -45,7 +45,7 @@ final class CorrectionHoldTests: XCTestCase {
         try hold.setPaused(false)
         XCTAssertEqual(hold.state, .held)
         try hold.release()
-        XCTAssertEqual(hold.state, .none)
+        XCTAssertEqual(hold.state, .inactive)
         XCTAssertTrue(backend.isOriginal)
     }
 

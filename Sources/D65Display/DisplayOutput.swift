@@ -87,6 +87,10 @@ public struct DisplayTransferSnapshot: Sendable {
         red.count
     }
 
+    public var isEmpty: Bool {
+        red.isEmpty
+    }
+
     public init(displayID: UInt32, red: [Double], green: [Double], blue: [Double]) {
         self.displayID = displayID
         self.red = red

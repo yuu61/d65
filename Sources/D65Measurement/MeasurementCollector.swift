@@ -11,11 +11,11 @@ public struct MeasurementRequest: Codable, Hashable, Sendable {
 
     public init(
         sessionID: UUID,
-        patchID: UUID = UUID(),
         phase: String,
         startedAt: Date,
         settlingSeconds: Double,
         samplingSeconds: Double,
+        patchID: UUID = UUID(),
     ) {
         self.sessionID = sessionID
         self.patchID = patchID

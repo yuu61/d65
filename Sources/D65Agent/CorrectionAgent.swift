@@ -174,7 +174,7 @@ public final class CorrectionAgent {
                 return DisplayStatus(
                     display: display,
                     correction: correction,
-                    hold: correction == nil ? .none : .held,
+                    hold: correction == nil ? .inactive : .held,
                     verdict: verdict,
                     error: nil,
                 )
@@ -267,7 +267,7 @@ public final class CorrectionAgent {
             return DisplayStatus(
                 display: display,
                 correction: correction,
-                hold: holds[display.identity]?.hold.state ?? .none,
+                hold: holds[display.identity]?.hold.state ?? .inactive,
                 verdict: verdict,
                 error: rows.first { $0.id == display.identity }?.error,
             )

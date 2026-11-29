@@ -190,12 +190,12 @@ public struct ExperimentRecord: Codable, Sendable {
     }
 
     public init(
-        id: UUID = UUID(),
         startedAt: Date,
         softwareRevision: String,
         configuration: CalibrationConfiguration,
         display: DisplayContext,
         probe: ProbeIdentity,
+        id: UUID = UUID(),
     ) {
         schemaVersion = 1
         whiteErrorMetric = configuration.metric.definition

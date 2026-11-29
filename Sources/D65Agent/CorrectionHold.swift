@@ -9,7 +9,7 @@ import Foundation
 @MainActor
 public final class CorrectionHold {
     public enum State: String, Sendable, Equatable {
-        case none = "none"
+        case inactive = "inactive"
         /// Applied while the user reviews it; not yet stored.
         case previewing = "previewing"
         case held = "held"
@@ -17,7 +17,7 @@ public final class CorrectionHold {
         case paused = "paused"
     }
 
-    public private(set) var state: State = .none
+    public private(set) var state: State = .inactive
     public private(set) var gains: RGBGains?
     public private(set) var gamma: Double = 2.2
 
@@ -83,7 +83,7 @@ public final class CorrectionHold {
     /// Restore the display and forget the correction.
     public func release() throws {
         defer {
-            state = .none
+            state = .inactive
             gains = nil
         }
         try restoreBaseline()

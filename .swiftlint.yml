@@ -55,6 +55,8 @@ disabled_rules:
   - sorted_enum_cases
   # すべてのクラスに空の deinit を足すことになる。
   - required_deinit
+  # nil（失敗、項目がない）と空（中身がない）を区別している。DDC の応答、古い記録にない項目、値の一覧を持たない制御。
+  - discouraged_optional_collection
   # ファイルは主題ごとに分けていて、エラー型や private な補助型はそれを使う型と同じファイルに置いている。
   # 1 ファイル 1 宣言にすると private を internal に広げることになり、ファイル名も型の名前とは一致しない。
   - one_declaration_per_file

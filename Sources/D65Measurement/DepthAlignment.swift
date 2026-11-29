@@ -41,10 +41,10 @@ public struct DepthAlignmentReading: Codable, Hashable, Sendable {
 
     public init(
         status: Status,
+        message: String,
         distanceMeters: Double? = nil,
         tiltDegrees: Double? = nil,
         residualMeters: Double? = nil,
-        message: String,
     ) {
         self.status = status
         self.distanceMeters = distanceMeters
@@ -157,10 +157,10 @@ public enum DepthAlignmentEstimator {
         }
         return DepthAlignmentReading(
             status: .estimate,
+            message: "Approximate surface geometry only; finish placement by contact.",
             distanceMeters: distance,
             tiltDegrees: tilt,
             residualMeters: residual,
-            message: "Approximate surface geometry only; finish placement by contact.",
         )
     }
 }

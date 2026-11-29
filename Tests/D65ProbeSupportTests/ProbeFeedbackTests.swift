@@ -133,26 +133,26 @@ final class ProbeFeedbackTests: XCTestCase {
     func testContinuousAlignmentFramesProduceOnlySustainedMilestones() throws {
         var policy = ProbeFeedbackPolicy()
         _ = policy.alignment(.init(status: .starting, message: "Starting"), at: 0)
-        let tilted = DepthAlignmentReading(status: .estimate, distanceMeters: 0.5, tiltDegrees: 12, message: "Surface")
+        let tilted = DepthAlignmentReading(status: .estimate, message: "Surface", distanceMeters: 0.5, tiltDegrees: 12)
         XCTAssertNil(policy.alignment(tilted, at: 1))
         XCTAssertNil(policy.alignment(tilted, at: 1.5))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(tilted, at: 1.61)).cue, .surfaceFound)
         for i in 0 ..< 20 {
             XCTAssertNil(policy.alignment(tilted, at: 2 + Double(i) * 0.2))
         }
-        let level = DepthAlignmentReading(status: .estimate, distanceMeters: 0.5, tiltDegrees: 2, message: "Surface")
+        let level = DepthAlignmentReading(status: .estimate, message: "Surface", distanceMeters: 0.5, tiltDegrees: 2)
         XCTAssertNil(policy.alignment(level, at: 7))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(level, at: 7.61)).cue, .surfaceLevel)
         for i in 0 ..< 20 {
             let jitter = DepthAlignmentReading(
                 status: .estimate,
+                message: "Surface",
                 distanceMeters: 0.5,
                 tiltDegrees: i % 2 == 0 ? 2.9 : 3.2,
-                message: "Surface",
             )
             XCTAssertNil(policy.alignment(jitter, at: 8 + Double(i) * 0.2))
         }
-        let near = DepthAlignmentReading(status: .estimate, distanceMeters: 0.28, tiltDegrees: 2, message: "Surface")
+        let near = DepthAlignmentReading(status: .estimate, message: "Surface", distanceMeters: 0.28, tiltDegrees: 2)
         XCTAssertNil(policy.alignment(near, at: 13))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(near, at: 13.61)).cue, .alignmentNear)
         XCTAssertNil(policy.alignment(near, at: 16))
@@ -170,9 +170,9 @@ final class ProbeFeedbackTests: XCTestCase {
         }
         let contact = DepthAlignmentReading(
             status: .estimate,
+            message: "Invalid close depth",
             distanceMeters: 0.005,
             tiltDegrees: 0,
-            message: "Invalid close depth",
         )
         XCTAssertNil(policy.alignment(contact, at: 12))
     }

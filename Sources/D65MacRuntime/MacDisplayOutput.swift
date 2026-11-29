@@ -71,7 +71,7 @@ public struct MacDisplayOutput: DisplayOutput, TransferTableBackend {
     /// Restore only this display's exact captured tables, rather than global ColorSync defaults.
     public func restore(_ snapshot: DisplayTransferSnapshot) throws {
         guard
-            snapshot.displayID == displayID, snapshot.count > 0,
+            snapshot.displayID == displayID, !snapshot.isEmpty,
             snapshot.green.count == snapshot.count, snapshot.blue.count == snapshot.count
         else {
             throw DisplayOutputError.writeFailed(-1)

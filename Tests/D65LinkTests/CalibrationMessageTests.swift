@@ -50,10 +50,10 @@ final class CalibrationMessageTests: XCTestCase {
                 sessionID: request.sessionID,
                 reading: .init(
                     status: .estimate,
+                    message: "Advisory estimate",
                     distanceMeters: 0.5,
                     tiltDegrees: 4,
                     residualMeters: 0.001,
-                    message: "Advisory estimate",
                 ),
             ),
             .depthAlignment(
