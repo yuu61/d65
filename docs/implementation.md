@@ -168,6 +168,27 @@ xcodebuild -project D65.xcodeproj -scheme D65Mac CODE_SIGNING_ALLOWED=NO build
 xcodebuild -project D65.xcodeproj -scheme D65Probe -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
+### Lint and format
+
+CI's `Lint and format` job runs each tool from its published image, pinned to the version below.
+The linters run with every rule on; the configuration files list the rules that are off and say why.
+Violations are fixed in the code. An inline suppression is allowed only where the code cannot be
+written otherwise, on the one line it covers and with its reason.
+
+| Tool | Version | Configuration | Checks |
+| --- | --- | --- | --- |
+| SwiftFormat | 0.64.7 | `.swiftformat` | `swiftformat --lint .` (`swiftformat .` rewrites) |
+| SwiftLint | 0.65.1 | `.swiftlint.yml`, `Tests/.swiftlint.yml` | `swiftlint lint --strict` |
+| Ruff | 0.17.6 | `ruff.toml` | `ruff check .`, `ruff format --check .` |
+| ShellCheck | 0.11.0 | `.shellcheckrc` | `shellcheck scripts/*.sh` |
+| shfmt | 3.14.1 | `.editorconfig` | `shfmt -d scripts` |
+| actionlint | 1.7.12 | — | `actionlint` |
+
+SwiftFormat decides the layout; the options in `.swiftformat` are chosen so that its output satisfies
+SwiftLint's layout rules. Run `swiftformat .` before `swiftlint lint`. SwiftLint's analyzer rules
+(unused imports and declarations) need a compiler log, so they run in the two macOS jobs instead:
+`swiftlint analyze --strict --compiler-log-path <xcodebuild log>`.
+
 The app build stamps `git describe --always --dirty` into `D65SoftwareRevision` using
 `scripts/stamp-revision.sh`. Core/measurement/session code uses Swift 6. Platform host and CLI remain
 in Swift 5 language mode with explicit main-actor isolation at workflow boundaries.
