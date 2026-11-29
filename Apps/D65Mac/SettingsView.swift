@@ -104,7 +104,7 @@ struct SettingsView: View {
 
     @ObservedObject var agent: AgentModel
 
-    @State private var tab: Tab = .general
+    @State private var tab: Tab
 
     var body: some View {
         TabView(selection: $tab) {
@@ -113,6 +113,11 @@ struct SettingsView: View {
         }
         .frame(width: 560, height: 420)
         .tint(Theme.accent)
+    }
+
+    init(agent: AgentModel, tab: Tab) {
+        self.agent = agent
+        _tab = State(initialValue: tab)
     }
 }
 

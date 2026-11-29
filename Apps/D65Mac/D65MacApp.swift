@@ -220,7 +220,7 @@ struct D65MacApp: App {
         .defaultPosition(.center)
 
         Settings {
-            SettingsView(agent: agent)
+            SettingsView(agent: agent, tab: .general)
         }
     }
 
