@@ -6,7 +6,9 @@ import os
 
 /// The agent's and the session flow's lines in the unified log, under the same categories the app uses.
 public struct UnifiedAgentLog: AgentLog {
-    public init() {}
+    public init() {
+        // Nothing to set up: every line goes to one of the shared loggers in `Log`.
+    }
 
     public func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String) {
         let logger: Logger = switch category {
@@ -57,7 +59,9 @@ public struct UnifiedAgentLog: AgentLog {
 public struct MacAgentPlatform: AgentPlatform {
     private let monitorControl = TrayMonitorControl()
 
-    public init() {}
+    public init() {
+        // Nothing to set up: displays are looked up from the system on every call.
+    }
 
     @MainActor
     public func onlineDisplays() -> [DisplayInfo] {

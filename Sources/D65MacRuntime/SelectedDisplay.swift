@@ -7,6 +7,8 @@ import D65Core
 import D65Display
 import Foundation
 
+/// The Mac's displays as D65 sees them: which are online, which one to calibrate, and what their
+/// monitors report over DDC/CI.
 @MainActor
 public enum DisplayDirectory {
     /// Every online display with what the UI needs to choose and label it.
@@ -14,14 +16,15 @@ public enum DisplayDirectory {
         NSScreen.screens.compactMap { screen in
             guard
                 let id = screen.displayID,
-                let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()
+                let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue(),
+                let identity = CFUUIDCreateString(nil, uuid)
             else {
                 return nil
             }
             let mode = CGDisplayCopyDisplayMode(id)
             return DisplayInfo(
                 id: id,
-                identity: CFUUIDCreateString(nil, uuid)! as String,
+                identity: identity as String,
                 name: screen.localizedName,
                 isBuiltin: CGDisplayIsBuiltin(id) != 0,
                 width: mode?.pixelWidth ?? 0,
@@ -31,6 +34,8 @@ public enum DisplayDirectory {
         }
     }
 
+    /// The display D65 is for among `displays`: the first external one, or the first of any kind
+    /// when there is no external display. Nil only for an empty list.
     public static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? {
         DisplayInfo.preferred(in: displays)
     }
@@ -76,17 +81,17 @@ public final class SelectedDisplay: CalibrationDisplay {
     public init(displayID requested: UInt32? = nil) throws {
         let id = requested ?? DisplayDirectory.preferred(in: DisplayDirectory.online())?.id ?? CGMainDisplayID()
         guard
-            let screen = NSScreen.forDisplay(id),
-            let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()
+            let selectedScreen = NSScreen.forDisplay(id),
+            let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue(),
+            let identity = CFUUIDCreateString(nil, uuid)
         else {
             throw CalibrationError.displayChanged
         }
-        self.screen = screen
+        screen = selectedScreen
         transaction = TransferTableTransaction(backend: MacDisplayOutput(displayID: id))
         ddc = DDCDisplay.matching(displayID: id)
         let mode = CGDisplayCopyDisplayMode(id)
         modeID = mode?.ioDisplayModeID
-        let identity = CFUUIDCreateString(nil, uuid)! as String
         var settings: [String: UInt16] = [:]
         // Guarded settings decide staleness later; brightness and input are recorded for context only.
         for (name, code) in MCCS.guardedSettings + [("brightness", MCCS.luminance), ("input", MCCS.inputSource)] {
@@ -95,8 +100,8 @@ public final class SelectedDisplay: CalibrationDisplay {
             }
         }
         context = DisplayContext(
-            identity: identity,
-            name: screen.localizedName,
+            identity: identity as String,
+            name: selectedScreen.localizedName,
             displayID: id,
             width: mode?.pixelWidth ?? 0,
             height: mode?.pixelHeight ?? 0,
@@ -151,7 +156,7 @@ public final class SelectedDisplay: CalibrationDisplay {
 
 extension NSScreen {
     var displayID: UInt32? {
-        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
     }
 
     static func forDisplay(_ id: UInt32) -> NSScreen? {

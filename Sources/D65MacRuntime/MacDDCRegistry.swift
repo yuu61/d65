@@ -34,17 +34,25 @@ private final class AVDDCTransport: DDCTransport, @unchecked Sendable {
 
     func write(_ packet: [UInt8]) -> Bool {
         var packet = packet
-        return packet.withUnsafeMutableBytes {
-            IOAVServiceWriteI2C(service, 0x37, 0x51, $0.baseAddress!, UInt32($0.count)) == 0
+        return packet.withUnsafeMutableBytes { buffer in
+            // Only an empty packet has no address, and there is nothing to send then.
+            guard let address = buffer.baseAddress else {
+                return false
+            }
+            return IOAVServiceWriteI2C(service, 0x37, 0x51, address, UInt32(buffer.count)) == 0
         }
     }
 
     func read(count: Int) -> [UInt8]? {
         var reply = [UInt8](repeating: 0, count: count)
-        let result = reply.withUnsafeMutableBytes {
-            IOAVServiceReadI2C(service, 0x37, 0, $0.baseAddress!, UInt32($0.count))
+        let succeeded = reply.withUnsafeMutableBytes { buffer in
+            // Only a zero-byte reply has no address, and there is nothing to read then.
+            guard let address = buffer.baseAddress else {
+                return false
+            }
+            return IOAVServiceReadI2C(service, 0x37, 0, address, UInt32(buffer.count)) == 0
         }
-        return result == 0 ? reply : nil
+        return succeeded ? reply : nil
     }
 }
 
@@ -52,13 +60,13 @@ extension DDCRegistry {
     /// The process-wide registry over Apple silicon's external `DCPAVServiceProxy` endpoints,
     /// invalidated by CoreGraphics on every display reconfiguration.
     public static let shared: DDCRegistry = {
-        let registry = DDCRegistry(enumerate: avServiceCandidates, identify: { id in
+        let registry = DDCRegistry(enumerate: avServiceCandidates) { id in
             EDIDIdentity(
                 vendor: CGDisplayVendorNumber(id),
                 product: CGDisplayModelNumber(id),
                 serial: CGDisplaySerialNumber(id),
             )
-        })
+        }
         CGDisplayRegisterReconfigurationCallback({ _, flags, context in
             guard !flags.contains(.beginConfigurationFlag), let context else {
                 return
@@ -90,12 +98,18 @@ extension DDCRegistry {
                 continue
             }
             var edid = [UInt8](repeating: 0, count: 128)
-            let result = edid.withUnsafeMutableBytes { IOAVServiceReadI2C(service, 0x50, 0, $0.baseAddress!, 128) }
-            guard result == 0, let identity = EDIDIdentity(edid: edid) else {
+            let edidRead = edid.withUnsafeMutableBytes { buffer in
+                // The 128-byte block above always has an address.
+                guard let address = buffer.baseAddress else {
+                    return false
+                }
+                return IOAVServiceReadI2C(service, 0x50, 0, address, 128) == 0
+            }
+            guard edidRead, let identity = EDIDIdentity(edid: edid) else {
                 continue
             }
             let transport = AVDDCTransport(service: service)
-            candidates.append(DDCCandidate(entryID: entryID, edid: identity, makeTransport: { transport }))
+            candidates.append(DDCCandidate(entryID: entryID, edid: identity) { transport })
         }
         return candidates
     }

@@ -28,7 +28,7 @@ final class NetworkListener: ProbeListener {
         onFailure: @escaping (String) -> Void,
         onConnection: @escaping (any ProbeConnection) -> Void,
     ) {
-        let port = port
+        let listeningPort = port
         listener.newConnectionHandler = { connection in
             Task { @MainActor in onConnection(NetworkConnection(connection)) }
         }
@@ -40,7 +40,7 @@ final class NetworkListener: ProbeListener {
 
                 case let .failed(error):
                     if case let .posix(code) = error, code == .EADDRINUSE {
-                        onFailure("Port \(port) is in use, possibly by d65 serve. Quit it and try again.")
+                        onFailure("Port \(listeningPort) is in use, possibly by d65 serve. Quit it and try again.")
                     } else {
                         onFailure("D65 can’t listen on the local network: \(error)")
                     }
@@ -132,7 +132,7 @@ public extension HostPlatform {
 
 public extension CalibrationService {
     /// The Mac host: Network.framework on `port`, advertised as `_d65._tcp`.
-    convenience init(port: UInt16 = 50_515, recordDirectory: URL, softwareRevision: String) throws {
+    convenience init(port: UInt16, recordDirectory: URL, softwareRevision: String) throws {
         try self.init(
             listener: NetworkListener(port: port),
             platform: .mac,
