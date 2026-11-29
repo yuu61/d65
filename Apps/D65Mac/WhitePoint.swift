@@ -74,6 +74,18 @@ struct WhitePointGlyph: View {
 /// CIE 1931 xy close-up around D65: Planckian locus, ΔE00 2 and 5 contours (the engine's Y = 1 metric),
 /// and this session's white, one dot per pass.
 struct ChromaticityPlot: View, Animatable {
+    /// Places an xy chromaticity on the canvas: `scale` points per unit from (`minX`, `minY`), y up.
+    private struct PlotMapping {
+        let minX: Double
+        let minY: Double
+        let scale: Double
+        let height: Double
+
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: (x - minX) * scale, y: height - (y - minY) * scale)
+        }
+    }
+
     static let D65 = Chromaticity.d65
 
     private static var contours: [String: [Chromaticity]] = [:]
@@ -103,85 +115,15 @@ struct ChromaticityPlot: View, Animatable {
             let span = max(0.012, (points.map { max(abs($0.x - d65.x), abs($0.y - d65.y)) }.max() ?? 0) * 2.6)
             let minX = d65.x - span / 2, minY = d65.y - span / 2
             let scale = min(size.width, size.height) / span
-            func p(_ x: Double, _ y: Double) -> CGPoint {
-                CGPoint(x: (x - minX) * scale, y: size.height - (y - minY) * scale)
-            }
+            let plot = PlotMapping(minX: minX, minY: minY, scale: scale, height: size.height)
             context.stroke(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.rule))
-            var locus = Path()
-            for (index, kelvin) in stride(from: 4_500.0, through: 12_000, by: 50).enumerated() {
-                let blackbody = Self.planck(kelvin)
-                if index == 0 {
-                    locus.move(to: p(blackbody.x, blackbody.y))
-                } else {
-                    locus.addLine(to: p(blackbody.x, blackbody.y))
-                }
-            }
-            context.stroke(locus, with: .color(.secondary), lineWidth: 1)
-            for kelvin in [6_000.0, 6_500, 7_000, 7_500] {
-                let blackbody = Self.planck(kelvin), tick = p(blackbody.x, blackbody.y)
-                guard CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 10).contains(tick) else {
-                    continue
-                }
-                context.fill(
-                    Path(ellipseIn: CGRect(x: tick.x - 2, y: tick.y - 2, width: 4, height: 4)),
-                    with: .color(.secondary),
-                )
-                context.draw(
-                    Text("\(Int(kelvin)) K").font(.system(size: 9)).foregroundStyle(.secondary),
-                    at: tick.applying(.init(translationX: 18, y: 9)),
-                )
-            }
-            for (limit, dash) in [(5.0, [4.0, 3.0]), (2.0, [])] {
-                var ring = Path()
-                for (index, point) in Self.contour(limit, metric: metric).enumerated() {
-                    if index == 0 {
-                        ring.move(to: p(point.x, point.y))
-                    } else {
-                        ring.addLine(to: p(point.x, point.y))
-                    }
-                }
-                ring.closeSubpath()
-                context.stroke(
-                    ring,
-                    with: .color(Theme.accent.opacity(0.85)),
-                    style: StrokeStyle(lineWidth: 1, dash: dash.map { CGFloat($0) }),
-                )
-            }
-            let target = p(d65.x, d65.y)
-            context.fill(
-                Path(ellipseIn: CGRect(x: target.x - 3, y: target.y - 3, width: 6, height: 6)),
-                with: .color(Theme.accent),
-            )
-            context.draw(
-                Text("D65").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.accent),
-                at: target.applying(.init(translationX: 16, y: -8)),
-            )
+            drawLocus(in: context, size: size, plot: plot)
+            drawContours(in: context, plot: plot)
+            drawTarget(in: context, at: plot.point(d65.x, d65.y))
             guard !points.isEmpty else {
                 return
             }
-            var trail = Path()
-            for (index, white) in points.enumerated() {
-                if index == 0 {
-                    trail.move(to: p(white.x, white.y))
-                } else {
-                    trail.addLine(to: p(white.x, white.y))
-                }
-            }
-            context.stroke(trail.trimmedPath(from: 0, to: reveal), with: .color(.primary), lineWidth: 1.3)
-            // Each measured white appears as the trail reaches it; a moving dot marks the white in transit.
-            let segments = Double(max(points.count - 1, 1))
-            for (index, white) in points.enumerated() where reveal >= Double(index) / segments - 0.001 {
-                let dot = p(white.x, white.y), last = index == points.count - 1
-                let rect = CGRect(x: dot.x - 3.5, y: dot.y - 3.5, width: 7, height: 7)
-                context.fill(Path(ellipseIn: rect), with: .color(last && reveal >= 1 ? .primary : Theme.card))
-                context.stroke(Path(ellipseIn: rect), with: .color(.primary), lineWidth: 1.3)
-            }
-            if reveal < 1, points.count > 1, let head = trail.trimmedPath(from: 0, to: reveal).currentPoint {
-                context.fill(
-                    Path(ellipseIn: CGRect(x: head.x - 3.5, y: head.y - 3.5, width: 7, height: 7)),
-                    with: .color(.primary),
-                )
-            }
+            drawTrajectory(in: context, plot: plot)
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityElement()
@@ -215,6 +157,94 @@ struct ChromaticityPlot: View, Animatable {
         }
         contours[key] = ring
         return ring
+    }
+
+    /// The Planckian locus from 4500 to 12000 K, with a labelled tick at 6000 to 7500 K where it fits.
+    private func drawLocus(in context: GraphicsContext, size: CGSize, plot: PlotMapping) {
+        var locus = Path()
+        for (index, kelvin) in stride(from: 4_500.0, through: 12_000, by: 50).enumerated() {
+            let blackbody = Self.planck(kelvin)
+            if index == 0 {
+                locus.move(to: plot.point(blackbody.x, blackbody.y))
+            } else {
+                locus.addLine(to: plot.point(blackbody.x, blackbody.y))
+            }
+        }
+        context.stroke(locus, with: .color(.secondary), lineWidth: 1)
+        for kelvin in [6_000.0, 6_500, 7_000, 7_500] {
+            let blackbody = Self.planck(kelvin), tick = plot.point(blackbody.x, blackbody.y)
+            guard CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 10).contains(tick) else {
+                continue
+            }
+            context.fill(
+                Path(ellipseIn: CGRect(x: tick.x - 2, y: tick.y - 2, width: 4, height: 4)),
+                with: .color(.secondary),
+            )
+            context.draw(
+                Text("\(Int(kelvin)) K").font(.system(size: 9)).foregroundStyle(.secondary),
+                at: tick.applying(.init(translationX: 18, y: 9)),
+            )
+        }
+    }
+
+    /// The session metric's 5 (dashed) and 2 (solid) contours around D65.
+    private func drawContours(in context: GraphicsContext, plot: PlotMapping) {
+        for (limit, dash) in [(5.0, [4.0, 3.0]), (2.0, [])] {
+            var ring = Path()
+            for (index, point) in Self.contour(limit, metric: metric).enumerated() {
+                if index == 0 {
+                    ring.move(to: plot.point(point.x, point.y))
+                } else {
+                    ring.addLine(to: plot.point(point.x, point.y))
+                }
+            }
+            ring.closeSubpath()
+            context.stroke(
+                ring,
+                with: .color(Theme.accent.opacity(0.85)),
+                style: StrokeStyle(lineWidth: 1, dash: dash.map { CGFloat($0) }),
+            )
+        }
+    }
+
+    /// D65 itself: an accent dot and its label.
+    private func drawTarget(in context: GraphicsContext, at target: CGPoint) {
+        context.fill(
+            Path(ellipseIn: CGRect(x: target.x - 3, y: target.y - 3, width: 6, height: 6)),
+            with: .color(Theme.accent),
+        )
+        context.draw(
+            Text("D65").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.accent),
+            at: target.applying(.init(translationX: 16, y: -8)),
+        )
+    }
+
+    /// The session's white, drawn as far as `reveal`: the trail, a dot per pass it has reached, and a
+    /// moving dot at its head while it is still drawing.
+    private func drawTrajectory(in context: GraphicsContext, plot: PlotMapping) {
+        var trail = Path()
+        for (index, white) in points.enumerated() {
+            if index == 0 {
+                trail.move(to: plot.point(white.x, white.y))
+            } else {
+                trail.addLine(to: plot.point(white.x, white.y))
+            }
+        }
+        context.stroke(trail.trimmedPath(from: 0, to: reveal), with: .color(.primary), lineWidth: 1.3)
+        // Each measured white appears as the trail reaches it; a moving dot marks the white in transit.
+        let segments = Double(max(points.count - 1, 1))
+        for (index, white) in points.enumerated() where reveal >= Double(index) / segments - 0.001 {
+            let dot = plot.point(white.x, white.y), last = index == points.count - 1
+            let rect = CGRect(x: dot.x - 3.5, y: dot.y - 3.5, width: 7, height: 7)
+            context.fill(Path(ellipseIn: rect), with: .color(last && reveal >= 1 ? .primary : Theme.card))
+            context.stroke(Path(ellipseIn: rect), with: .color(.primary), lineWidth: 1.3)
+        }
+        if reveal < 1, points.count > 1, let head = trail.trimmedPath(from: 0, to: reveal).currentPoint {
+            context.fill(
+                Path(ellipseIn: CGRect(x: head.x - 3.5, y: head.y - 3.5, width: 7, height: 7)),
+                with: .color(.primary),
+            )
+        }
     }
 }
 

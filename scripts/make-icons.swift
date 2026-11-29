@@ -51,6 +51,18 @@ struct BannerLayout {
     var radius: CGFloat
 }
 
+/// Where the mark sits in an image, and the locus arc that runs behind it.
+struct MarkPlacement {
+    var centre: CGPoint
+    /// The mark's size relative to the 1024-point icon.
+    var scale: CGFloat
+    var arc: CGPath
+    var start: CGPoint
+    var end: CGPoint
+    /// How far from `start` to `end`, 0 to 1, the arc's gradient is neutral.
+    var neutralAt: CGFloat
+}
+
 struct Palette {
     static let light = Self(
         backgroundTop: RGB(0.975, 0.975, 0.975),
@@ -99,19 +111,47 @@ func made<Value>(_ value: Value?, _ name: String) -> Value {
     return value
 }
 
-func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
-    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
-    let ctx = made(
+/// An 8-bit bitmap context in `space`; `name` says what it is for if it cannot be made.
+func bitmap(width: Int, height: Int, space: CGColorSpace, alpha: CGImageAlphaInfo, _ name: String) -> CGContext {
+    made(
         CGContext(
             data: nil,
-            width: size,
-            height: size,
+            width: width,
+            height: height,
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: space,
-            bitmapInfo: palette.opaque && shape == .fullBleed
-                ? CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue,
+            bitmapInfo: alpha.rawValue,
         ),
+        name,
+    )
+}
+
+/// The background gradient, `colors` from `start` to `end`, inside the current clip.
+func drawBackground(_ ctx: CGContext, _ colors: [CGColor], space: CGColorSpace, from start: CGPoint, to end: CGPoint) {
+    let background = made(
+        CGGradient(
+            colorsSpace: space,
+            colors: colors as CFArray,
+            locations: [0, 1],
+        ),
+        "the background gradient",
+    )
+    ctx.drawLinearGradient(
+        background,
+        start: start,
+        end: end,
+        options: [],
+    )
+}
+
+func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
+    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
+    let ctx = bitmap(
+        width: size,
+        height: size,
+        space: space,
+        alpha: palette.opaque && shape == .fullBleed ? .noneSkipLast : .premultipliedLast,
         "a \(size)-pixel bitmap",
     )
     let pixelsPerUnit = CGFloat(size) / 1_024
@@ -142,46 +182,14 @@ func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
     ctx.saveGState()
     ctx.addPath(clip)
     ctx.clip()
-    let background = made(
-        CGGradient(
-            colorsSpace: space,
-            colors: [color(palette.backgroundTop), color(palette.backgroundBottom)] as CFArray,
-            locations: [0, 1],
-        ),
-        "the background gradient",
-    )
-    ctx.drawLinearGradient(
-        background,
-        start: CGPoint(x: 512, y: body.maxY),
-        end: CGPoint(x: 512, y: body.minY),
-        options: [],
-    )
-
-    // Mark geometry, scaled to the body so macOS and iOS read at the same visual weight.
-    let markScale = body.width / 1_024
-    let centre = CGPoint(x: body.midX, y: body.midY)
-    func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        CGPoint(x: centre.x + (x - 512) * markScale, y: centre.y + (y - 512) * markScale)
-    }
-
-    // Locus arc: quadratic through the centre at t = 0.5, bulging upward like the Planckian locus in xy.
-    let start = p(70, 250), end = p(960, 520)
-    let control = CGPoint(x: 2 * centre.x - (start.x + end.x) / 2, y: 2 * centre.y - (start.y + end.y) / 2)
-    let arc = CGMutablePath()
-    arc.move(to: start)
-    arc.addQuadCurve(to: end, control: control)
-    drawMark(
+    drawBackground(
         ctx,
-        centre: centre,
-        scale: markScale,
-        arc: arc,
-        from: start,
-        to: end,
-        bounds: body,
-        palette: palette,
+        [color(palette.backgroundTop), color(palette.backgroundBottom)],
         space: space,
-        neutralAt: 0.5,
+        from: CGPoint(x: 512, y: body.maxY),
+        to: CGPoint(x: 512, y: body.minY),
     )
+    drawMark(ctx, iconMark(on: body), bounds: body, palette: palette, space: space)
     ctx.restoreGState()
 
     // A hairline edge keeps the light macOS tile from dissolving into a light Dock.
@@ -196,22 +204,29 @@ func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
     return made(ctx.makeImage(), "the icon's image")
 }
 
+/// The icon's mark, centred on the tile's body, with its locus arc from lower left to upper right.
+func iconMark(on body: CGRect) -> MarkPlacement {
+    // Mark geometry, scaled to the body so macOS and iOS read at the same visual weight.
+    let markScale = body.width / 1_024
+    let centre = CGPoint(x: body.midX, y: body.midY)
+    func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: centre.x + (x - 512) * markScale, y: centre.y + (y - 512) * markScale)
+    }
+
+    // Locus arc: quadratic through the centre at t = 0.5, bulging upward like the Planckian locus in xy.
+    let start = p(70, 250), end = p(960, 520)
+    let control = CGPoint(x: 2 * centre.x - (start.x + end.x) / 2, y: 2 * centre.y - (start.y + end.y) / 2)
+    let arc = CGMutablePath()
+    arc.move(to: start)
+    arc.addQuadCurve(to: end, control: control)
+    return MarkPlacement(centre: centre, scale: markScale, arc: arc, start: start, end: end, neutralAt: 0.5)
+}
+
 /// The ring, the held dot, and a locus arc passing behind them with gaps around both.
 /// Shared by the icons and the banner so the mark is drawn one way only.
-/// `scale` is the mark's size relative to the 1024-point icon; `neutralAt` is how far from `start`
-/// to `end`, 0 to 1, the arc's gradient is neutral.
-func drawMark(
-    _ ctx: CGContext,
-    centre: CGPoint,
-    scale: CGFloat,
-    arc: CGPath,
-    from start: CGPoint,
-    to end: CGPoint,
-    bounds body: CGRect,
-    palette: Palette,
-    space: CGColorSpace,
-    neutralAt: CGFloat,
-) {
+func drawMark(_ ctx: CGContext, _ mark: MarkPlacement, bounds body: CGRect, palette: Palette, space: CGColorSpace) {
+    let centre = mark.centre, scale = mark.scale, arc = mark.arc
+    let start = mark.start, end = mark.end, neutralAt = mark.neutralAt
     func color(_ rgb: RGB, _ a: CGFloat = 1) -> CGColor {
         made(CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, a]), "a colour")
     }
@@ -385,50 +400,8 @@ makeDirectory(readmeImages)
 write(render(size: 512, palette: .light, shape: .macOS), to: readmeImages.appendingPathComponent("icon-light.png"))
 write(render(size: 512, palette: .dark, shape: .macOS), to: readmeImages.appendingPathComponent("icon-dark.png"))
 
-func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
-    let scale: CGFloat = 2
-    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
-    let ctx = made(
-        CGContext(
-            data: nil,
-            width: Int(layout.size.width * scale),
-            height: Int(layout.size.height * scale),
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
-        ),
-        "the banner's bitmap",
-    )
-    ctx.scaleBy(x: scale, y: scale)
-    func color(_ rgb: RGB, _ a: CGFloat = 1) -> CGColor {
-        made(CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, a]), "a colour")
-    }
-    let body = CGRect(origin: .zero, size: layout.size)
-    let clip = CGPath(
-        roundedRect: body.insetBy(dx: 1, dy: 1),
-        cornerWidth: layout.radius,
-        cornerHeight: layout.radius,
-        transform: nil,
-    )
-    ctx.saveGState()
-    ctx.addPath(clip)
-    ctx.clip()
-    let background = made(
-        CGGradient(
-            colorsSpace: space,
-            colors: [color(palette.backgroundTop), color(palette.backgroundBottom)] as CFArray,
-            locations: [0, 1],
-        ),
-        "the background gradient",
-    )
-    ctx.drawLinearGradient(
-        background,
-        start: CGPoint(x: 0, y: body.maxY),
-        end: CGPoint(x: 0, y: body.minY),
-        options: [],
-    )
-
+/// The banner's mark, with its arc through the layout's points.
+func bannerMark(_ layout: BannerLayout) -> MarkPlacement {
     // Catmull-Rom through the arc points, as cubic segments.
     let pts = layout.arcPoints
     let arc = CGMutablePath()
@@ -446,20 +419,18 @@ func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
         fatalError("a banner needs arc points")
     }
     let neutralAt = (layout.markCentre.x - start.x) / (end.x - start.x)
-    drawMark(
-        ctx,
+    return MarkPlacement(
         centre: layout.markCentre,
         scale: layout.markScale,
         arc: arc,
-        from: start,
-        to: end,
-        bounds: body,
-        palette: palette,
-        space: space,
+        start: start,
+        end: end,
         neutralAt: neutralAt,
     )
+}
 
-    // Wordmark and tagline, in the system face.
+/// Wordmark and tagline, in the system face.
+func drawWordmark(_ ctx: CGContext, _ layout: BannerLayout, palette: Palette) {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
     let ink = NSColor(srgbRed: palette.ink.r, green: palette.ink.g, blue: palette.ink.b, alpha: 1)
@@ -477,6 +448,41 @@ func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
         y -= layout.taglineSize * 1.35
     }
     NSGraphicsContext.restoreGraphicsState()
+}
+
+func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
+    let scale: CGFloat = 2
+    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
+    let ctx = bitmap(
+        width: Int(layout.size.width * scale),
+        height: Int(layout.size.height * scale),
+        space: space,
+        alpha: .premultipliedLast,
+        "the banner's bitmap",
+    )
+    ctx.scaleBy(x: scale, y: scale)
+    func color(_ rgb: RGB, _ a: CGFloat = 1) -> CGColor {
+        made(CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, a]), "a colour")
+    }
+    let body = CGRect(origin: .zero, size: layout.size)
+    let clip = CGPath(
+        roundedRect: body.insetBy(dx: 1, dy: 1),
+        cornerWidth: layout.radius,
+        cornerHeight: layout.radius,
+        transform: nil,
+    )
+    ctx.saveGState()
+    ctx.addPath(clip)
+    ctx.clip()
+    drawBackground(
+        ctx,
+        [color(palette.backgroundTop), color(palette.backgroundBottom)],
+        space: space,
+        from: CGPoint(x: 0, y: body.maxY),
+        to: CGPoint(x: 0, y: body.minY),
+    )
+    drawMark(ctx, bannerMark(layout), bounds: body, palette: palette, space: space)
+    drawWordmark(ctx, layout, palette: palette)
     ctx.restoreGState()
 
     // Rounded banners get the tiles' hairline edge; the square social preview is cropped by GitHub.
@@ -522,18 +528,7 @@ write(banner(socialPreview, palette: .light), to: readmeImages.appendingPathComp
 // A side-by-side preview for review, not shipped.
 if let previewPath = CommandLine.arguments.dropFirst(2).first {
     let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
-    let ctx = made(
-        CGContext(
-            data: nil,
-            width: 2_200,
-            height: 820,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
-        ),
-        "the preview's bitmap",
-    )
+    let ctx = bitmap(width: 2_200, height: 820, space: space, alpha: .premultipliedLast, "the preview's bitmap")
     ctx.setFillColor(made(CGColor(colorSpace: space, components: [0.5, 0.5, 0.5, 1]), "the preview's grey"))
     ctx.fill(CGRect(x: 0, y: 0, width: 2_200, height: 820))
     let tiles: [(CGImage, CGRect)] = [

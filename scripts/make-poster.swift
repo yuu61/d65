@@ -244,16 +244,21 @@ struct PassesVisual: View {
                     anchor: .trailing,
                 )
             }
-            var target = Path()
-            target.move(to: CGPoint(x: x(2), y: top))
-            target.addLine(to: CGPoint(x: x(2), y: bottom))
-            context.stroke(target, with: .color(palette.accent), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-            context.draw(
-                Text("target ΔE00 2").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.accent),
-                at: CGPoint(x: x(2), y: bottom + 10),
-                anchor: .center,
-            )
+            drawTarget(in: context, atX: x(2), top: top, bottom: bottom)
         }
+    }
+
+    /// The dashed target line at ΔE00 2, from `top` to `bottom`, labelled under it.
+    func drawTarget(in context: GraphicsContext, atX targetX: CGFloat, top: CGFloat, bottom: CGFloat) {
+        var target = Path()
+        target.move(to: CGPoint(x: targetX, y: top))
+        target.addLine(to: CGPoint(x: targetX, y: bottom))
+        context.stroke(target, with: .color(palette.accent), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+        context.draw(
+            Text("target ΔE00 2").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.accent),
+            at: CGPoint(x: targetX, y: bottom + 10),
+            anchor: .center,
+        )
     }
 }
 
@@ -350,45 +355,8 @@ struct Poster: View {
             locus
             label("How a calibration runs")
             VStack(spacing: 14) {
-                Step(
-                    palette: palette,
-                    number: 1,
-                    title: "Place",
-                    text: "The phone lies face-down on a life-size outline, its own screen dimmed to 1 %. "
-                        + "Measuring starts once readings hold within 3 % for 1.5 s and the motion gate reports still.",
-                ) { PlaceVisual(palette: palette) }
-                Step(
-                    palette: palette,
-                    number: 2,
-                    title: "Measure",
-                    text: "Twelve full-screen patches, 0.5 s to settle and 2 s of sampling each, "
-                        + "outliers dropped around the median. "
-                        + "Black gives the ambient light to subtract; four greys fit the panel’s gamma.",
-                ) { PatchesVisual(palette: palette) }
-                Step(
-                    palette: palette,
-                    number: 3,
-                    title: "Solve",
-                    text: "The measured white is compared with D65 at equal luminance, "
-                        + "in CIEDE2000 or CAM16-UCS; both are recorded. "
-                        + "Gains come from the sRGB matrix, scaled so the brightest channel stays at 1.",
-                ) { SolveVisual(palette: palette) }
-                Step(
-                    palette: palette,
-                    number: 4,
-                    title: "Apply and verify",
-                    text: "Each gain scales the display’s gamma table as gain^(1/γ). "
-                        + "White is measured again; up to three passes run, "
-                        + "stopping at ΔE00 2 or when a pass improves by less than 0.3.",
-                ) { PassesVisual(palette: palette) }
-                Step(
-                    palette: palette,
-                    number: 5,
-                    title: "Keep",
-                    text: "Review shows the result on the real display. "
-                        + "Keep hands it to the menu-bar agent, which reapplies it when the display returns "
-                        + "and flags it when contrast, preset or display mode change.",
-                ) { KeepVisual(palette: palette) }
+                measuringSteps
+                correctingSteps
             }
             label("Where each part runs")
             architecture
@@ -397,6 +365,53 @@ struct Poster: View {
         .padding(56)
         .frame(width: 1_200)
         .background(palette.page)
+    }
+
+    /// Steps 1 and 2: placing the phone and measuring the patches.
+    @ViewBuilder var measuringSteps: some View {
+        Step(
+            palette: palette,
+            number: 1,
+            title: "Place",
+            text: "The phone lies face-down on a life-size outline, its own screen dimmed to 1 %. "
+                + "Measuring starts once readings hold within 3 % for 1.5 s and the motion gate reports still.",
+        ) { PlaceVisual(palette: palette) }
+        Step(
+            palette: palette,
+            number: 2,
+            title: "Measure",
+            text: "Twelve full-screen patches, 0.5 s to settle and 2 s of sampling each, "
+                + "outliers dropped around the median. "
+                + "Black gives the ambient light to subtract; four greys fit the panel’s gamma.",
+        ) { PatchesVisual(palette: palette) }
+    }
+
+    /// Steps 3 to 5: solving the gains, applying and verifying them, and keeping the result.
+    @ViewBuilder var correctingSteps: some View {
+        Step(
+            palette: palette,
+            number: 3,
+            title: "Solve",
+            text: "The measured white is compared with D65 at equal luminance, "
+                + "in CIEDE2000 or CAM16-UCS; both are recorded. "
+                + "Gains come from the sRGB matrix, scaled so the brightest channel stays at 1.",
+        ) { SolveVisual(palette: palette) }
+        Step(
+            palette: palette,
+            number: 4,
+            title: "Apply and verify",
+            text: "Each gain scales the display’s gamma table as gain^(1/γ). "
+                + "White is measured again; up to three passes run, "
+                + "stopping at ΔE00 2 or when a pass improves by less than 0.3.",
+        ) { PassesVisual(palette: palette) }
+        Step(
+            palette: palette,
+            number: 5,
+            title: "Keep",
+            text: "Review shows the result on the real display. "
+                + "Keep hands it to the menu-bar agent, which reapplies it when the display returns "
+                + "and flags it when contrast, preset or display mode change.",
+        ) { KeepVisual(palette: palette) }
     }
 
     var header: some View {
