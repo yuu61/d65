@@ -197,19 +197,38 @@ public enum AgentSummary: Sendable, Equatable {
     /// finishes once the readings are in and the rows are refreshed.
     @discardableResult public func pollMonitorSettings() -> Task<Void, Never>? {
         guard calibrating == nil, clock.now >= pollPausedUntil else { return nil }
-        let targets = rows.filter { $0.correction.map { !$0.guardedSettings.isEmpty } == true && platform.isAwake(displayID: $0.display.id) }
-            .map { ($0.display.identity, $0.display.id) }
+        // Plain loops and a static reader rather than closures over `results`: Swift 6.1's
+        // ClosureLifetimeFixup pass crashes on the closure form of this function.
+        var targets: [PollTarget] = []
+        for row in rows {
+            guard let correction = row.correction, !correction.guardedSettings.isEmpty,
+                  platform.isAwake(displayID: row.display.id) else { continue }
+            targets.append(PollTarget(identity: row.display.identity, displayID: row.display.id))
+        }
         guard !targets.isEmpty else { return nil }
         log(.debug, .ddc, "polling guarded settings on \(targets.count) display(s)")
         let platform = self.platform
-        return Task.detached(priority: .utility) {
-            var results: [String: MonitorReading] = [:]
-            for (identity, id) in targets { results[identity] = platform.monitorReading(displayID: id) }
-            await MainActor.run { [results] in
-                self.readings.merge(results) { $1 }
-                self.refresh()
-            }
+        return Task.detached(priority: .utility) { [weak self] in
+            let results = CorrectionAgent.read(targets, from: platform)
+            await self?.apply(results)
         }
+    }
+
+    private struct PollTarget: Sendable {
+        let identity: String
+        let displayID: UInt32
+    }
+
+    /// Blocking DDC reads, one display after another; runs off the main actor.
+    private nonisolated static func read(_ targets: [PollTarget], from platform: any AgentPlatform) -> [String: MonitorReading] {
+        var results: [String: MonitorReading] = [:]
+        for target in targets { results[target.identity] = platform.monitorReading(displayID: target.displayID) }
+        return results
+    }
+
+    private func apply(_ results: [String: MonitorReading]) {
+        readings.merge(results) { $1 }
+        refresh()
     }
 
     /// DDC endpoints may have been rebuilt during sleep: forget them, and hold polls until they answer.
