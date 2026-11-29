@@ -56,10 +56,23 @@ struct CountingText: View, Animatable {
 /// the chrome should pick up wallpaper tint. One accent marks the primary action; status uses words and
 /// icons first, colour second.
 enum Theme {
-    static let accent = dynamic(light: (0.12, 0.34, 0.66), dark: (0.55, 0.71, 0.93))
-    static let ok = dynamic(light: (0.17, 0.48, 0.29), dark: (0.42, 0.78, 0.56))
-    static let warn = dynamic(light: (0.60, 0.36, 0.0), dark: (0.89, 0.66, 0.28))
-    static let critical = dynamic(light: (0.70, 0.15, 0.12), dark: (0.94, 0.54, 0.50))
+    /// An sRGB colour, one per appearance for each token.
+    private struct RGB {
+        let r: Double
+        let g: Double
+        let b: Double
+
+        init(_ r: Double, _ g: Double, _ b: Double) {
+            self.r = r
+            self.g = g
+            self.b = b
+        }
+    }
+
+    static let accent = dynamic(light: RGB(0.12, 0.34, 0.66), dark: RGB(0.55, 0.71, 0.93))
+    static let success = dynamic(light: RGB(0.17, 0.48, 0.29), dark: RGB(0.42, 0.78, 0.56))
+    static let warn = dynamic(light: RGB(0.60, 0.36, 0.0), dark: RGB(0.89, 0.66, 0.28))
+    static let critical = dynamic(light: RGB(0.70, 0.15, 0.12), dark: RGB(0.94, 0.54, 0.50))
     static let surface = Color(nsColor: .windowBackgroundColor)
     static let card = Color(nsColor: .controlBackgroundColor)
     static let rule = Color(nsColor: .separatorColor)
@@ -67,7 +80,7 @@ enum Theme {
     static func tone(_ tone: ToneKind) -> Color {
         switch tone {
         case .success:
-            ok
+            success
 
         case .partial, .warning:
             warn
@@ -80,10 +93,10 @@ enum Theme {
         }
     }
 
-    private static func dynamic(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+    private static func dynamic(light: RGB, dark: RGB) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let c = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1)
         })
     }
 }

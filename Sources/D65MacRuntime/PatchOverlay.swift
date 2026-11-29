@@ -130,27 +130,27 @@ final class ScreenPatchPresenter: HostOverlay {
         self.displayID = displayID
     }
 
-    func show(_ patch: CalibrationPatch) async {
-        let view = open()
-        view.outline = nil
-        view.hint = nil
+    func show(_ patch: CalibrationPatch) {
+        let patchView = open()
+        patchView.outline = nil
+        patchView.hint = nil
         // Explicit sRGB avoids device-dependent NSColor primary/grey definitions.
-        view.fill = NSColor(srgbRed: patch.red, green: patch.green, blue: patch.blue, alpha: 1)
-        view.luminance = 0.2126 * patch.red + 0.7152 * patch.green + 0.0722 * patch.blue
-        view.needsDisplay = true
+        patchView.fill = NSColor(srgbRed: patch.red, green: patch.green, blue: patch.blue, alpha: 1)
+        patchView.luminance = 0.2126 * patch.red + 0.7152 * patch.green + 0.0722 * patch.blue
+        patchView.needsDisplay = true
         window?.displayIfNeeded()
     }
 
     /// White patch with the phone's outline at physical size.
     func showPlacement(probeModel: String?, hint: String) {
-        let view = open()
-        view.fill = .white
-        view.luminance = 1
-        view.outline = PhoneOutline.points(model: probeModel, on: screen, displayID: displayID)
-        view.hint = hint
-        view.footer = "Space to start now · Esc to cancel"
-        view.fraction = nil
-        view.needsDisplay = true
+        let patchView = open()
+        patchView.fill = .white
+        patchView.luminance = 1
+        patchView.outline = PhoneOutline.points(model: probeModel, on: screen, displayID: displayID)
+        patchView.hint = hint
+        patchView.footer = "Space to start now · Esc to cancel"
+        patchView.fraction = nil
+        patchView.needsDisplay = true
     }
 
     func setHint(_ hint: String) {
@@ -188,20 +188,20 @@ final class ScreenPatchPresenter: HostOverlay {
         awake = awake ?? ProcessInfo.processInfo.beginActivity(
             options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Measuring the display with D65 Probe",
         )
-        let w = OverlayWindow(
+        let overlay = OverlayWindow(
             contentRect: screen.frame,
             styleMask: .borderless,
             backing: .buffered,
             defer: false,
             screen: screen,
         )
-        w.level = .screenSaver
-        w.isOpaque = true
-        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        w.setFrame(screen.frame, display: false)
+        overlay.level = .screenSaver
+        overlay.isOpaque = true
+        overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        overlay.setFrame(screen.frame, display: false)
         let v = OverlayView(frame: NSRect(origin: .zero, size: screen.frame.size))
-        w.contentView = v
-        w.onKey = { [weak self] event in
+        overlay.contentView = v
+        overlay.onKey = { [weak self] event in
             switch event.keyCode {
             case 53:
                 self?.onCancel?()
@@ -215,10 +215,10 @@ final class ScreenPatchPresenter: HostOverlay {
                 return false
             }
         }
-        window = w
+        window = overlay
         view = v
         NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
+        overlay.makeKeyAndOrderFront(nil)
         if !cursorHidden {
             NSCursor.hide()
             cursorHidden = true

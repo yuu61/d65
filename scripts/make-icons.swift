@@ -12,35 +12,72 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-typealias RGB = (r: CGFloat, g: CGFloat, b: CGFloat)
+/// An sRGB colour, each component from 0 to 1.
+struct RGB {
+    var r: CGFloat
+    var g: CGFloat
+    var b: CGFloat
+
+    init(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) {
+        self.r = r
+        self.g = g
+        self.b = b
+    }
+}
+
+enum Shape { case fullBleed, macOS }
+
+/// One appearance of the iOS icon: its file, its palette, and what the asset catalog calls the
+/// appearance (nil for the default one).
+struct IOSIcon {
+    let name: String
+    let palette: Palette
+    let appearance: String?
+}
+
+/// A wide lockup: the mark on the left, the locus arc continuing across the whole banner like a
+/// horizon, and the wordmark with its tagline beneath the arc. Drawn at 2× in points.
+struct BannerLayout {
+    var size: CGSize
+    var markCentre: CGPoint
+    /// The mark's size relative to the 1024-point icon.
+    var markScale: CGFloat
+    /// The arc passes through these points (Catmull-Rom); one of them is the mark's centre.
+    var arcPoints: [CGPoint]
+    var wordmarkOrigin: CGPoint
+    var wordmarkSize: CGFloat
+    var taglineLines: [String]
+    var taglineSize: CGFloat
+    var radius: CGFloat
+}
 
 struct Palette {
     static let light = Self(
-        backgroundTop: (0.975, 0.975, 0.975),
-        backgroundBottom: (0.855, 0.855, 0.855),
-        ink: (0.086, 0.086, 0.086),
-        cool: (0.36, 0.53, 0.88),
-        neutral: (0.70, 0.70, 0.70),
-        warm: (0.93, 0.60, 0.29),
+        backgroundTop: RGB(0.975, 0.975, 0.975),
+        backgroundBottom: RGB(0.855, 0.855, 0.855),
+        ink: RGB(0.086, 0.086, 0.086),
+        cool: RGB(0.36, 0.53, 0.88),
+        neutral: RGB(0.70, 0.70, 0.70),
+        warm: RGB(0.93, 0.60, 0.29),
         opaque: true,
     )
     static let dark = Self(
-        backgroundTop: (0.20, 0.20, 0.20),
-        backgroundBottom: (0.075, 0.075, 0.075),
-        ink: (0.93, 0.93, 0.93),
-        cool: (0.47, 0.64, 0.96),
-        neutral: (0.45, 0.45, 0.45),
-        warm: (0.97, 0.69, 0.40),
+        backgroundTop: RGB(0.20, 0.20, 0.20),
+        backgroundBottom: RGB(0.075, 0.075, 0.075),
+        ink: RGB(0.93, 0.93, 0.93),
+        cool: RGB(0.47, 0.64, 0.96),
+        neutral: RGB(0.45, 0.45, 0.45),
+        warm: RGB(0.97, 0.69, 0.40),
         opaque: true,
     )
     /// iOS tints a greyscale icon itself; keep it monochrome and let the system colour it.
     static let tinted = Self(
-        backgroundTop: (0, 0, 0),
-        backgroundBottom: (0, 0, 0),
-        ink: (1, 1, 1),
-        cool: (0.42, 0.42, 0.42),
-        neutral: (0.42, 0.42, 0.42),
-        warm: (0.42, 0.42, 0.42),
+        backgroundTop: RGB(0, 0, 0),
+        backgroundBottom: RGB(0, 0, 0),
+        ink: RGB(1, 1, 1),
+        cool: RGB(0.42, 0.42, 0.42),
+        neutral: RGB(0.42, 0.42, 0.42),
+        warm: RGB(0.42, 0.42, 0.42),
         opaque: true,
     )
 
@@ -53,25 +90,35 @@ struct Palette {
     var opaque: Bool
 }
 
-enum Shape { case fullBleed, macOS }
+/// What CoreGraphics or ImageIO made, or the end of the script: they return nothing only for a bad
+/// argument or when memory has run out, and there is nothing to draw with then.
+func made<Value>(_ value: Value?, _ name: String) -> Value {
+    guard let value else {
+        fatalError("could not create \(name)")
+    }
+    return value
+}
 
 func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
-    let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    let ctx = CGContext(
-        data: nil,
-        width: size,
-        height: size,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: space,
-        bitmapInfo: palette.opaque && shape == .fullBleed
-            ? CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue,
-    )!
-    let s = CGFloat(size) / 1_024
-    ctx.scaleBy(x: s, y: s)
+    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
+    let ctx = made(
+        CGContext(
+            data: nil,
+            width: size,
+            height: size,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: space,
+            bitmapInfo: palette.opaque && shape == .fullBleed
+                ? CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue,
+        ),
+        "a \(size)-pixel bitmap",
+    )
+    let pixelsPerUnit = CGFloat(size) / 1_024
+    ctx.scaleBy(x: pixelsPerUnit, y: pixelsPerUnit)
     ctx.interpolationQuality = .high
-    func color(_ c: RGB, _ a: CGFloat = 1) -> CGColor {
-        CGColor(colorSpace: space, components: [c.r, c.g, c.b, a])!
+    func color(_ rgb: RGB, _ a: CGFloat = 1) -> CGColor {
+        made(CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, a]), "a colour")
     }
 
     // Body: full square for iOS (the system masks it), Big Sur grid tile with shadow for macOS.
@@ -86,7 +133,7 @@ func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
         body = CGRect(x: 100, y: 100, width: 824, height: 824)
         clip = CGPath(roundedRect: body, cornerWidth: 185.4, cornerHeight: 185.4, transform: nil)
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: color((0, 0, 0), 0.32))
+        ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: color(RGB(0, 0, 0), 0.32))
         ctx.addPath(clip)
         ctx.setFillColor(color(palette.backgroundBottom))
         ctx.fillPath()
@@ -95,11 +142,14 @@ func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
     ctx.saveGState()
     ctx.addPath(clip)
     ctx.clip()
-    let background = CGGradient(
-        colorsSpace: space,
-        colors: [color(palette.backgroundTop), color(palette.backgroundBottom)] as CFArray,
-        locations: [0, 1],
-    )!
+    let background = made(
+        CGGradient(
+            colorsSpace: space,
+            colors: [color(palette.backgroundTop), color(palette.backgroundBottom)] as CFArray,
+            locations: [0, 1],
+        ),
+        "the background gradient",
+    )
     ctx.drawLinearGradient(
         background,
         start: CGPoint(x: 512, y: body.maxY),
@@ -108,10 +158,10 @@ func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
     )
 
     // Mark geometry, scaled to the body so macOS and iOS read at the same visual weight.
-    let k = body.width / 1_024
+    let markScale = body.width / 1_024
     let centre = CGPoint(x: body.midX, y: body.midY)
     func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        CGPoint(x: centre.x + (x - 512) * k, y: centre.y + (y - 512) * k)
+        CGPoint(x: centre.x + (x - 512) * markScale, y: centre.y + (y - 512) * markScale)
     }
 
     // Locus arc: quadratic through the centre at t = 0.5, bulging upward like the Planckian locus in xy.
@@ -120,40 +170,53 @@ func render(size: Int, palette: Palette, shape: Shape) -> CGImage {
     let arc = CGMutablePath()
     arc.move(to: start)
     arc.addQuadCurve(to: end, control: control)
-    drawMark(ctx, centre: centre, k: k, arc: arc, from: start, to: end, bounds: body, palette: palette, space: space)
+    drawMark(
+        ctx,
+        centre: centre,
+        scale: markScale,
+        arc: arc,
+        from: start,
+        to: end,
+        bounds: body,
+        palette: palette,
+        space: space,
+        neutralAt: 0.5,
+    )
     ctx.restoreGState()
 
     // A hairline edge keeps the light macOS tile from dissolving into a light Dock.
     if shape == .macOS {
         // The dark tile gets a light edge so it doesn't dissolve into a dark page.
-        let edge: CGColor = palette.ink.r > 0.5 ? color(palette.ink, 0.14) : color((0, 0, 0), 0.10)
+        let edge: CGColor = palette.ink.r > 0.5 ? color(palette.ink, 0.14) : color(RGB(0, 0, 0), 0.10)
         ctx.addPath(clip)
         ctx.setStrokeColor(edge)
         ctx.setLineWidth(2)
         ctx.strokePath()
     }
-    return ctx.makeImage()!
+    return made(ctx.makeImage(), "the icon's image")
 }
 
 /// The ring, the held dot, and a locus arc passing behind them with gaps around both.
 /// Shared by the icons and the banner so the mark is drawn one way only.
+/// `scale` is the mark's size relative to the 1024-point icon; `neutralAt` is how far from `start`
+/// to `end`, 0 to 1, the arc's gradient is neutral.
 func drawMark(
     _ ctx: CGContext,
     centre: CGPoint,
-    k: CGFloat,
+    scale: CGFloat,
     arc: CGPath,
     from start: CGPoint,
     to end: CGPoint,
     bounds body: CGRect,
     palette: Palette,
     space: CGColorSpace,
-    neutralAt: CGFloat = 0.5,
+    neutralAt: CGFloat,
 ) {
-    func color(_ c: RGB, _ a: CGFloat = 1) -> CGColor {
-        CGColor(colorSpace: space, components: [c.r, c.g, c.b, a])!
+    func color(_ rgb: RGB, _ a: CGFloat = 1) -> CGColor {
+        made(CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, a]), "a colour")
     }
     // Gaps around the ring and the dot put the locus behind the mark, with the dot sitting on it.
-    let ringRadius = 292 * k, ringWidth = 60 * k, dot = 104 * k, gap = 22 * k
+    let ringRadius = 292 * scale, ringWidth = 60 * scale, dot = 104 * scale, gap = 22 * scale
     ctx.saveGState()
     let knockout = CGMutablePath()
     knockout.addRect(body)
@@ -165,15 +228,18 @@ func drawMark(
     ctx.addPath(knockout)
     ctx.clip(using: .evenOdd)
     ctx.addPath(arc)
-    ctx.setLineWidth(26 * k)
+    ctx.setLineWidth(26 * scale)
     ctx.setLineCap(.round)
     ctx.replacePathWithStrokedPath()
     ctx.clip()
-    let locus = CGGradient(
-        colorsSpace: space,
-        colors: [color(palette.cool), color(palette.neutral), color(palette.warm)] as CFArray,
-        locations: [0, neutralAt, 1],
-    )!
+    let locus = made(
+        CGGradient(
+            colorsSpace: space,
+            colors: [color(palette.cool), color(palette.neutral), color(palette.warm)] as CFArray,
+            locations: [0, neutralAt, 1],
+        ),
+        "the locus gradient",
+    )
     // Extend past the ends so the round caps take the end colours instead of being cut flat.
     ctx.drawLinearGradient(locus, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
     ctx.restoreGState()
@@ -192,7 +258,11 @@ func drawMark(
 }
 
 func write(_ image: CGImage, to url: URL) {
-    let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    guard
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+    else {
+        fatalError("could not write \(url.path)")
+    }
     CGImageDestinationAddImage(destination, image, nil)
     guard CGImageDestinationFinalize(destination) else {
         fatalError("could not write \(url.path)")
@@ -200,22 +270,42 @@ func write(_ image: CGImage, to url: URL) {
 }
 
 func writeJSON(_ object: Any, to url: URL) {
-    let data = try! JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
-    try! data.write(to: url)
+    do {
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: url)
+    } catch {
+        fatalError("could not write \(url.path): \(error)")
+    }
+}
+
+func makeDirectory(_ url: URL) {
+    do {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    } catch {
+        fatalError("could not create \(url.path): \(error)")
+    }
 }
 
 func colorSet(_ name: String, in catalog: URL, light: RGB, dark: RGB) {
     let dir = catalog.appendingPathComponent("\(name).colorset")
-    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    func entry(_ c: RGB, dark: Bool) -> [String: Any] {
-        var e: [String: Any] = ["idiom": "universal", "color": ["color-space": "srgb", "components": [
-            "red": String(format: "%.3f", c.r), "green": String(format: "%.3f", c.g),
-            "blue": String(format: "%.3f", c.b), "alpha": "1.000",
-        ]]]
+    makeDirectory(dir)
+    func entry(_ rgb: RGB, dark: Bool) -> [String: Any] {
+        var fields: [String: Any] = [
+            "idiom": "universal",
+            "color": [
+                "color-space": "srgb",
+                "components": [
+                    "red": String(format: "%.3f", rgb.r),
+                    "green": String(format: "%.3f", rgb.g),
+                    "blue": String(format: "%.3f", rgb.b),
+                    "alpha": "1.000",
+                ],
+            ],
+        ]
         if dark {
-            e["appearances"] = [["appearance": "luminosity", "value": "dark"]]
+            fields["appearances"] = [["appearance": "luminosity", "value": "dark"]]
         }
-        return e
+        return fields
     }
     writeJSON(
         ["colors": [entry(light, dark: false), entry(dark, dark: true)], "info": ["author": "xcode", "version": 1]],
@@ -226,21 +316,24 @@ func colorSet(_ name: String, in catalog: URL, light: RGB, dark: RGB) {
 func catalog(_ path: String) -> URL {
     // Only the icon and colour sets below are rewritten; anything else in the catalog is left alone.
     let url = URL(fileURLWithPath: path)
-    try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    makeDirectory(url)
     writeJSON(["info": ["author": "xcode", "version": 1]], to: url.appendingPathComponent("Contents.json"))
     return url
 }
 
 let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
 /// Accent tokens shared with Theme.swift / ProbeTheme.
-let accentLight: RGB = (0.12, 0.34, 0.66), accentDark: RGB = (0.55, 0.71, 0.93)
+let accentLight = RGB(0.12, 0.34, 0.66), accentDark = RGB(0.55, 0.71, 0.93)
 
 // macOS: every size the Dock, Finder and Spotlight ask for.
 let mac = catalog(root.appendingPathComponent("Apps/D65Mac/Assets.xcassets").path)
 let macIcon = mac.appendingPathComponent("AppIcon.appiconset")
+
 try? FileManager.default.removeItem(at: macIcon)
-try! FileManager.default.createDirectory(at: macIcon, withIntermediateDirectories: true)
+makeDirectory(macIcon)
+
 var macImages: [[String: Any]] = []
+
 for points in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {
         let name = "icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"
@@ -258,17 +351,20 @@ colorSet("AccentColor", in: mac, light: accentLight, dark: accentDark)
 // iOS: one 1024 master per appearance; the system masks and scales it.
 let ios = catalog(root.appendingPathComponent("Apps/D65Probe/Assets.xcassets").path)
 let iosIcon = ios.appendingPathComponent("AppIcon.appiconset")
+
 try? FileManager.default.removeItem(at: iosIcon)
-try! FileManager.default.createDirectory(at: iosIcon, withIntermediateDirectories: true)
+makeDirectory(iosIcon)
+
 var iosImages: [[String: Any]] = []
-for (name, palette, appearance) in [
-    ("icon.png", Palette.light, nil),
-    ("icon-dark.png", .dark, "dark"),
-    ("icon-tinted.png", .tinted, "tinted"),
-] as [(String, Palette, String?)] {
-    write(render(size: 1_024, palette: palette, shape: .fullBleed), to: iosIcon.appendingPathComponent(name))
-    var entry: [String: Any] = ["idiom": "universal", "platform": "ios", "size": "1024x1024", "filename": name]
-    if let appearance {
+
+for icon in [
+    IOSIcon(name: "icon.png", palette: .light, appearance: nil),
+    IOSIcon(name: "icon-dark.png", palette: .dark, appearance: "dark"),
+    IOSIcon(name: "icon-tinted.png", palette: .tinted, appearance: "tinted"),
+] {
+    write(render(size: 1_024, palette: icon.palette, shape: .fullBleed), to: iosIcon.appendingPathComponent(icon.name))
+    var entry: [String: Any] = ["idiom": "universal", "platform": "ios", "size": "1024x1024", "filename": icon.name]
+    if let appearance = icon.appearance {
         entry["appearances"] = [["appearance": "luminosity", "value": appearance]]
     }
     iosImages.append(entry)
@@ -280,44 +376,33 @@ writeJSON(
 )
 colorSet("AccentColor", in: ios, light: accentLight, dark: accentDark)
 // Launch matches the probe's first screen: system background, no logo flash.
-colorSet("LaunchBackground", in: ios, light: (1, 1, 1), dark: (0, 0, 0))
+colorSet("LaunchBackground", in: ios, light: RGB(1, 1, 1), dark: RGB(0, 0, 0))
 
 /// README header: the macOS tile in both palettes, chosen by GitHub's theme through <picture>.
 let readmeImages = root.appendingPathComponent("docs/images")
-try! FileManager.default.createDirectory(at: readmeImages, withIntermediateDirectories: true)
+
+makeDirectory(readmeImages)
 write(render(size: 512, palette: .light, shape: .macOS), to: readmeImages.appendingPathComponent("icon-light.png"))
 write(render(size: 512, palette: .dark, shape: .macOS), to: readmeImages.appendingPathComponent("icon-dark.png"))
 
-/// A wide lockup: the mark on the left, the locus arc continuing across the whole banner like a
-/// horizon, and the wordmark with its tagline beneath the arc. Drawn at 2× in points.
-struct BannerLayout {
-    var size: CGSize
-    var markCentre: CGPoint
-    var k: CGFloat
-    /// The arc passes through these points (Catmull-Rom); one of them is the mark's centre.
-    var arcPoints: [CGPoint]
-    var wordmarkOrigin: CGPoint
-    var wordmarkSize: CGFloat
-    var taglineLines: [String]
-    var taglineSize: CGFloat
-    var radius: CGFloat
-}
-
 func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
     let scale: CGFloat = 2
-    let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    let ctx = CGContext(
-        data: nil,
-        width: Int(layout.size.width * scale),
-        height: Int(layout.size.height * scale),
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: space,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
-    )!
+    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
+    let ctx = made(
+        CGContext(
+            data: nil,
+            width: Int(layout.size.width * scale),
+            height: Int(layout.size.height * scale),
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ),
+        "the banner's bitmap",
+    )
     ctx.scaleBy(x: scale, y: scale)
-    func color(_ c: RGB, _ a: CGFloat = 1) -> CGColor {
-        CGColor(colorSpace: space, components: [c.r, c.g, c.b, a])!
+    func color(_ rgb: RGB, _ a: CGFloat = 1) -> CGColor {
+        made(CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, a]), "a colour")
     }
     let body = CGRect(origin: .zero, size: layout.size)
     let clip = CGPath(
@@ -329,11 +414,14 @@ func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
     ctx.saveGState()
     ctx.addPath(clip)
     ctx.clip()
-    let background = CGGradient(
-        colorsSpace: space,
-        colors: [color(palette.backgroundTop), color(palette.backgroundBottom)] as CFArray,
-        locations: [0, 1],
-    )!
+    let background = made(
+        CGGradient(
+            colorsSpace: space,
+            colors: [color(palette.backgroundTop), color(palette.backgroundBottom)] as CFArray,
+            locations: [0, 1],
+        ),
+        "the background gradient",
+    )
     ctx.drawLinearGradient(
         background,
         start: CGPoint(x: 0, y: body.maxY),
@@ -345,20 +433,23 @@ func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
     let pts = layout.arcPoints
     let arc = CGMutablePath()
     arc.move(to: pts[0])
-    for i in 0 ..< (pts.count - 1) {
-        let p0 = pts[max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[min(i + 2, pts.count - 1)]
+    for index in 0 ..< (pts.count - 1) {
+        let previous = pts[max(index - 1, 0)], current = pts[index], next = pts[index + 1]
+        let afterNext = pts[min(index + 2, pts.count - 1)]
         arc.addCurve(
-            to: p2,
-            control1: CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6),
-            control2: CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6),
+            to: next,
+            control1: CGPoint(x: current.x + (next.x - previous.x) / 6, y: current.y + (next.y - previous.y) / 6),
+            control2: CGPoint(x: next.x - (afterNext.x - current.x) / 6, y: next.y - (afterNext.y - current.y) / 6),
         )
     }
-    let start = pts.first!, end = pts.last!
+    guard let start = pts.first, let end = pts.last else {
+        fatalError("a banner needs arc points")
+    }
     let neutralAt = (layout.markCentre.x - start.x) / (end.x - start.x)
     drawMark(
         ctx,
         centre: layout.markCentre,
-        k: layout.k,
+        scale: layout.markScale,
         arc: arc,
         from: start,
         to: end,
@@ -390,44 +481,60 @@ func banner(_ layout: BannerLayout, palette: Palette) -> CGImage {
 
     // Rounded banners get the tiles' hairline edge; the square social preview is cropped by GitHub.
     if layout.radius > 0 {
-        let edge: CGColor = palette.ink.r > 0.5 ? color(palette.ink, 0.14) : color((0, 0, 0), 0.10)
+        let edge: CGColor = palette.ink.r > 0.5 ? color(palette.ink, 0.14) : color(RGB(0, 0, 0), 0.10)
         ctx.addPath(clip)
         ctx.setStrokeColor(edge)
         ctx.setLineWidth(1)
         ctx.strokePath()
     }
-    return ctx.makeImage()!
+    return made(ctx.makeImage(), "the banner's image")
 }
 
 let tagline = ["White-point balance for external displays,", "measured with an iPhone."]
 let readmeBanner = BannerLayout(
-    size: CGSize(width: 1_280, height: 400), markCentre: CGPoint(x: 250, y: 200), k: 0.40,
+    size: CGSize(width: 1_280, height: 400),
+    markCentre: CGPoint(x: 250, y: 200),
+    markScale: 0.40,
     arcPoints: [CGPoint(x: -30, y: 40), CGPoint(x: 250, y: 200), CGPoint(x: 700, y: 345), CGPoint(x: 1_320, y: 368)],
-    wordmarkOrigin: CGPoint(x: 470, y: 142), wordmarkSize: 128, taglineLines: tagline, taglineSize: 28, radius: 24,
+    wordmarkOrigin: CGPoint(x: 470, y: 142),
+    wordmarkSize: 128,
+    taglineLines: tagline,
+    taglineSize: 28,
+    radius: 24,
 )
 /// GitHub's social preview is 1280×640.
 let socialPreview = BannerLayout(
-    size: CGSize(width: 1_280, height: 640), markCentre: CGPoint(x: 300, y: 300), k: 0.52,
+    size: CGSize(width: 1_280, height: 640),
+    markCentre: CGPoint(x: 300, y: 300),
+    markScale: 0.52,
     arcPoints: [CGPoint(x: -30, y: 90), CGPoint(x: 300, y: 300), CGPoint(x: 760, y: 470), CGPoint(x: 1_320, y: 515)],
-    wordmarkOrigin: CGPoint(x: 590, y: 250), wordmarkSize: 168, taglineLines: tagline, taglineSize: 34, radius: 0,
+    wordmarkOrigin: CGPoint(x: 590, y: 250),
+    wordmarkSize: 168,
+    taglineLines: tagline,
+    taglineSize: 34,
+    radius: 0,
 )
+
 write(banner(readmeBanner, palette: .light), to: readmeImages.appendingPathComponent("banner-light.png"))
 write(banner(readmeBanner, palette: .dark), to: readmeImages.appendingPathComponent("banner-dark.png"))
 write(banner(socialPreview, palette: .light), to: readmeImages.appendingPathComponent("social-preview.png"))
 
 // A side-by-side preview for review, not shipped.
 if let previewPath = CommandLine.arguments.dropFirst(2).first {
-    let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    let ctx = CGContext(
-        data: nil,
-        width: 2_200,
-        height: 820,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: space,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
-    )!
-    ctx.setFillColor(CGColor(colorSpace: space, components: [0.5, 0.5, 0.5, 1])!)
+    let space = made(CGColorSpace(name: CGColorSpace.sRGB), "the sRGB colour space")
+    let ctx = made(
+        CGContext(
+            data: nil,
+            width: 2_200,
+            height: 820,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ),
+        "the preview's bitmap",
+    )
+    ctx.setFillColor(made(CGColor(colorSpace: space, components: [0.5, 0.5, 0.5, 1]), "the preview's grey"))
     ctx.fill(CGRect(x: 0, y: 0, width: 2_200, height: 820))
     let tiles: [(CGImage, CGRect)] = [
         (render(size: 700, palette: .light, shape: .macOS), CGRect(x: 40, y: 60, width: 700, height: 700)),
@@ -454,7 +561,7 @@ if let previewPath = CommandLine.arguments.dropFirst(2).first {
             ctx.draw(image, in: rect)
         }
     }
-    write(ctx.makeImage()!, to: URL(fileURLWithPath: previewPath))
+    write(made(ctx.makeImage(), "the preview's image"), to: URL(fileURLWithPath: previewPath))
 }
 
 print("icons written")

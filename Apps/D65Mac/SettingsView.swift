@@ -21,9 +21,10 @@ private struct GeneralSettings: View {
             }
             Section {
                 Toggle("Show progress at the bottom of the patches", isOn: $agent.showsProgressOnPatches)
-                Text(
-                    "A thin line and a short label in the bottom edge of the display being measured, away from the sensor.",
-                )
+                Text("""
+                A thin line and a short label in the bottom edge of the display being measured, \
+                away from the sensor.
+                """)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -36,9 +37,10 @@ private struct GeneralSettings: View {
                 }
             }
             Section {
-                Text(
-                    "Diagnostic tests that write to the monitor over DDC (brightness, contrast, gain) are only available from the command line: d65 serve --effect-test.",
-                )
+                Text("""
+                Diagnostic tests that write to the monitor over DDC (brightness, contrast, gain) \
+                are only available from the command line: d65 serve --effect-test.
+                """)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -69,10 +71,7 @@ private struct HistoryView: View {
                             .foregroundStyle(record.outcome == .failed ? Theme.warn : .primary)
                     }
                     TableColumn("White error") { record in
-                        Text((record.bestGains?.isIdentity == false
-                                ? "\(Format.deltaE(record.baselineDeltaE)) → \(Format.deltaE(record.bestDeltaE))"
-                                : Format.deltaE(record.baselineDeltaE)) + " " + record.configuration.metric.label)
-                            .monospacedDigit()
+                        Text(whiteError(record)).monospacedDigit()
                     }
                     .width(150)
                 }
@@ -86,6 +85,15 @@ private struct HistoryView: View {
             }
         }
         .onAppear(perform: load)
+    }
+
+    /// The white error before the session and, when a correction was found, after it, with the metric.
+    private func whiteError(_ record: ExperimentRecord) -> String {
+        let baseline = Format.deltaE(record.baselineDeltaE)
+        let change = record.bestGains?.isIdentity == false
+            ? "\(baseline) → \(Format.deltaE(record.bestDeltaE))"
+            : baseline
+        return change + " " + record.configuration.metric.label
     }
 
     private func load() {

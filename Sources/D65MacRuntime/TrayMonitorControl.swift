@@ -7,12 +7,20 @@ import D65Display
 public actor TrayMonitorControl {
     private var suspended = false
 
-    public init() {}
+    /// Starts ready to read and write; `setSuspended(true)` pauses it for a session.
+    public init() {
+        // Nothing to set up: endpoints are looked up through `DDCRegistry.shared` on every call.
+    }
 
+    /// While suspended, `read` returns nothing and `set` throws. Because the actor runs one call at
+    /// a time, this returns only after any exchange already in flight has finished.
     public func setSuspended(_ value: Bool) {
         suspended = value
     }
 
+    /// The current value and range of every hardware control (brightness, contrast, volume) that
+    /// answers. Empty while suspended, when the display is offline or asleep, when `displayID` no
+    /// longer belongs to the display with `identity`, or when it has no DDC/CI endpoint.
     public func read(displayID: UInt32, identity: String) -> [MonitorAdjustment: DDCValue] {
         guard
             !suspended, matches(displayID, identity: identity),
@@ -27,6 +35,10 @@ public actor TrayMonitorControl {
         return values
     }
 
+    /// Writes one control, at most `maximum`, and returns what the monitor reports afterwards.
+    /// Throws `AdjustmentError.unavailable` while suspended or when the display can't be reached
+    /// (the cases where `read` is empty), and another `AdjustmentError` when the write fails or the
+    /// monitor doesn't report the new value back.
     public func set(
         _ control: MonitorAdjustment,
         value: UInt16,
