@@ -1,5 +1,6 @@
 import D65Agent
 import D65Calibration
+import D65Desktop
 import D65Display
 import D65MacRuntime
 import SwiftUI

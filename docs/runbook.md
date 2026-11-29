@@ -104,6 +104,28 @@ swift build
 - **DDC/CI** goes through Windows' own monitor configuration API, so `ddc probe` and
   `ddc capabilities` need no driver.
 
+### The Windows app
+
+`D65Windows.exe` is the tray agent, the counterpart of the Mac's menu-bar agent. It holds each
+display's kept correction, reapplies it after a display change or when the monitors come back on,
+and restores the displays on Quit, sign-out and shutdown. The session window that calibrates and
+keeps a correction comes next; until then the app holds what `%LOCALAPPDATA%\D65\Corrections.json`
+already contains (the same format as the Mac app's).
+
+```powershell
+swift build --product D65Windows
+.build\debug\D65Windows.exe
+```
+
+- **Data** lives in `%LOCALAPPDATA%\D65`; the tray menu's *Open D65 Folder* opens it. Set
+  `D65_DATA_DIR` to try the app against another folder.
+- **Logs** go to `%LOCALAPPDATA%\D65\Logs\d65.log`, and to the debugger output (DebugView).
+- **A killed or crashed app** leaves its ramp on the display. The next start puts the original back
+  before holding anything (`TableJournal.json` records what it wrote), so the correction is not
+  applied twice. A ramp something else wrote since is left alone.
+- **Start at Sign-in** in the tray menu adds the app to the per-user Run key.
+- Only one copy runs per sign-in session; a second one exits at once.
+
 ## Optional pre-contact depth aid
 
 Tap **Use TrueDepth alignment** on the phone and allow Camera access if you want approximate

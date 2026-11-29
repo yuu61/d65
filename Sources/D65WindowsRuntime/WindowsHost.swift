@@ -36,11 +36,16 @@ public enum WindowsHost {
 
     /// Pumps Win32 messages for the patch window and runs the main queue (and so the main actor)
     /// in between, until the process exits.
-    public static func runMessageLoop() -> Never {
+    ///
+    /// Work queued for the main actor from another thread waits for the next wake, at most
+    /// `waitMilliseconds` (read before every wait): 10 ms suits a session, while an idle tray app
+    /// can wait longer. Window messages wake the loop at once.
+    public static func runMessageLoop(waitMilliseconds: @escaping @MainActor () -> DWORD = { 10 }) -> Never {
         var message = MSG()
         while true {
-            // QS_ALLINPUT; wake at least every 10 ms to service the main queue.
-            MsgWaitForMultipleObjects(0, nil, false, 10, DWORD(0x04FF))
+            let wait = MainActor.assumeIsolated { waitMilliseconds() }
+            // QS_ALLINPUT, or the timeout, whichever comes first.
+            MsgWaitForMultipleObjects(0, nil, false, wait, DWORD(0x04FF))
             while PeekMessageW(&message, nil, 0, 0, UINT(PM_REMOVE)) {
                 TranslateMessage(&message)
                 DispatchMessageW(&message)

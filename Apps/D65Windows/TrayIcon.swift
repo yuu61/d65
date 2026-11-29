@@ -1,0 +1,167 @@
+#if os(Windows)
+import D65Agent
+import D65WindowsRuntime
+import Foundation
+import WinSDK
+
+/// The notification-area icon: the Mac menu bar's ring, drawn for the taskbar's light or dark theme.
+@MainActor final class TrayIcon {
+    /// Sent to the owner window for clicks on the icon.
+    static let callbackMessage = UINT(WM_APP + 1)
+    private static let identifier: UINT = 1
+
+    private let window: HWND
+    private var icon: HICON?
+    private var added = false
+    private(set) var summary: AgentSummary = .idle
+    private(set) var tip = "D65"
+
+    init(window: HWND) { self.window = window }
+
+    /// Add the icon, or add it again after Explorer restarted (the "TaskbarCreated" message).
+    func show() {
+        added = false
+        update(summary: summary, tip: tip)
+    }
+
+    func update(summary: AgentSummary, tip: String) {
+        self.summary = summary; self.tip = tip
+        let newIcon = TrayGlyph.icon(for: summary)
+        var data = notifyData()
+        // NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
+        data.uFlags = UINT(0x1 | 0x2 | 0x4 | 0x80)
+        data.uCallbackMessage = Self.callbackMessage
+        data.hIcon = newIcon
+        Self.copy(tip, into: &data.szTip)
+        if added {
+            Shell_NotifyIconW(DWORD(NIM_MODIFY), &data)
+        } else if Shell_NotifyIconW(DWORD(NIM_ADD), &data) {
+            added = true
+            data.uVersion = UINT(NOTIFYICON_VERSION_4)
+            Shell_NotifyIconW(DWORD(NIM_SETVERSION), &data)
+        }
+        if let icon { DestroyIcon(icon) }
+        icon = newIcon
+    }
+
+    func remove() {
+        guard added else { return }
+        var data = notifyData()
+        Shell_NotifyIconW(DWORD(NIM_DELETE), &data)
+        added = false
+    }
+
+    private func notifyData() -> NOTIFYICONDATAW {
+        var data = NOTIFYICONDATAW()
+        data.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
+        data.hWnd = window
+        data.uID = Self.identifier
+        return data
+    }
+
+    /// Copy `text` into a fixed WCHAR array, truncated to fit with its NUL.
+    private static func copy<T>(_ text: String, into tuple: inout T) {
+        withUnsafeMutableBytes(of: &tuple) { raw in
+            let units = raw.bindMemory(to: UInt16.self)
+            let characters = Array(text.utf16.prefix(units.count - 1))
+            for index in characters.indices { units[index] = characters[index] }
+            units[characters.count] = 0
+        }
+    }
+}
+
+/// The ring-and-dot mark at tray size, computed per pixel with 4×4 supersampling (GDI shapes have
+/// no anti-aliasing). Idle is a ring; holding fills its centre; stale dots the ring; an error adds
+/// an exclamation mark. Ink is white on a dark taskbar and near-black on a light one.
+enum TrayGlyph {
+    static func icon(for summary: AgentSummary) -> HICON? {
+        let size = GetSystemMetricsForDpi(Int32(SM_CXSMICON), GetDpiForSystem())
+        return icon(for: summary, size: max(16, size), dark: !taskbarIsLight())
+    }
+
+    static func icon(for summary: AgentSummary, size: Int32, dark: Bool) -> HICON? {
+        let pixels = render(summary, size: Int(size), ink: dark ? (255, 255, 255) : (26, 26, 26))
+        var header = BITMAPINFO()
+        header.bmiHeader.biSize = DWORD(MemoryLayout<BITMAPINFOHEADER>.size)
+        header.bmiHeader.biWidth = size
+        header.bmiHeader.biHeight = -size   // top-down rows
+        header.bmiHeader.biPlanes = 1
+        header.bmiHeader.biBitCount = 32
+        header.bmiHeader.biCompression = DWORD(0)   // BI_RGB
+        var bits: UnsafeMutableRawPointer?
+        let screen = GetDC(nil)
+        let color = CreateDIBSection(screen, &header, UINT(0) /* DIB_RGB_COLORS */, &bits, nil, 0)
+        ReleaseDC(nil, screen)
+        guard let color, let bits else { return nil }
+        pixels.withUnsafeBytes { bits.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        // A 32-bit icon's alpha decides; the 1-bit mask must still exist, rows padded to 16 bits.
+        let maskBytes = [UInt8](repeating: 0, count: Int((size + 15) / 16 * 2 * size))
+        let mask = maskBytes.withUnsafeBytes { CreateBitmap(size, size, 1, 1, $0.baseAddress) }
+        var info = ICONINFO(fIcon: true, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color)
+        let icon = CreateIconIndirect(&info)
+        DeleteObject(color)
+        if let mask { DeleteObject(mask) }
+        return icon
+    }
+
+    /// BGRA pixels, straight alpha, top row first.
+    static func render(_ summary: AgentSummary, size: Int, ink: (UInt32, UInt32, UInt32)) -> [UInt32] {
+        let s = Double(size), centre = s / 2
+        let radius = s * 0.36, stroke = max(1.6, s * 0.115)
+        var pixels = [UInt32](repeating: 0, count: size * size)
+        for y in 0..<size {
+            for x in 0..<size {
+                var covered = 0
+                for sy in 0..<4 {
+                    for sx in 0..<4 {
+                        let px = Double(x) + (Double(sx) + 0.5) / 4, py = Double(y) + (Double(sy) + 0.5) / 4
+                        if inside(px - centre, py - centre, summary: summary, s: s, radius: radius, stroke: stroke) { covered += 1 }
+                    }
+                }
+                guard covered > 0 else { continue }
+                let alpha = UInt32((Double(covered) / 16 * 255).rounded())
+                pixels[y * size + x] = alpha << 24 | ink.0 << 16 | ink.1 << 8 | ink.2
+            }
+        }
+        return pixels
+    }
+
+    private static func inside(_ dx: Double, _ dy: Double, summary: AgentSummary, s: Double,
+                               radius: Double, stroke: Double) -> Bool {
+        let distance = (dx * dx + dy * dy).squareRoot()
+        var ring = abs(distance - radius) <= stroke / 2
+        switch summary {
+        case .idle:
+            return ring
+        case .holding:
+            return ring || distance <= s * 0.15
+        case .stale:
+            // Eight dashes around the ring, starting at the top.
+            let turn = (atan2(dx, -dy) / (2 * .pi) + 1).truncatingRemainder(dividingBy: 1)
+            ring = ring && (turn * 8).truncatingRemainder(dividingBy: 1) < 0.55
+            return ring
+        case .error:
+            let bar = abs(dx) <= stroke / 2 && dy >= -s * 0.2 && dy <= s * 0.04
+            let dot = (dx * dx + (dy - s * 0.15) * (dy - s * 0.15)).squareRoot() <= stroke * 0.62
+            return ring || bar || dot
+        }
+    }
+
+    /// `SystemUsesLightTheme` is what the taskbar follows (apps follow `AppsUseLightTheme`).
+    static func taskbarIsLight() -> Bool {
+        var value: DWORD = 0
+        var size = DWORD(MemoryLayout<DWORD>.size)
+        let status = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize".withWide { key in
+            "SystemUsesLightTheme".withWide { name in
+                RegGetValueW(Registry.currentUser, key, name, DWORD(0x0000_0010) /* RRF_RT_REG_DWORD */, nil, &value, &size)
+            }
+        }
+        return status == ERROR_SUCCESS && value != 0
+    }
+}
+
+enum Registry {
+    /// HKEY_CURRENT_USER, which C defines as the sign-extended constant 0x80000001.
+    static let currentUser = HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0001)))
+}
+#endif

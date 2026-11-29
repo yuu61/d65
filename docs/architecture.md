@@ -19,6 +19,7 @@ owns the workflow used by the CLI and Mac app. Platform and transport adapters s
 | D65MacRuntime | Network.framework listener, AppKit patch window, selected display, the agent's macOS platform | Host, Agent, Calibration, Link, Display |
 | D65WindowsRuntime | Winsock listener with DNS-SD, Win32 patch window, GDI gamma ramps, dxva2 DDC/CI, the agent's Windows platform | Host, Agent, Calibration, Link, Display |
 | d65 / D65Mac | command/UI configuration and presentation of results; D65Mac wraps the agent and the session flow | libraries above |
+| D65Windows | the Windows tray app (`Apps/D65Windows`): a Win32 shell around the agent | Agent, Desktop, WindowsRuntime |
 
 The probe reads the ambient-light sensor through a private IOHID monitor client, restricted by
 service matching to the built-in light sensor (`Apps/D65Probe/AmbientLightSensor.swift`); in the
