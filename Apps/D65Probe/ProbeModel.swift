@@ -59,6 +59,12 @@ final class ProbeModel: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// Set by `startDemo`: the scripted walk is running, and whether it goes on to the session.
+    private(set) var demo = false
+    private var demoSession = true
+    #endif
+
     private let link = LinkClient()
     private let stillness = StillnessMonitor()
     private let alignment = TrueDepthAlignmentAssist()
@@ -124,7 +130,7 @@ final class ProbeModel: ObservableObject {
     }
 
     func start() {
-        guard self.sensor == nil else {
+        guard sensor == nil else {
             return
         }
         UIApplication.shared.isIdleTimerDisabled = true
@@ -134,17 +140,17 @@ final class ProbeModel: ObservableObject {
             self?.alignmentReading = reading
             self?.link.sendAlignment(reading)
         }
-        guard let sensor = SensorRegistry.make() else {
+        guard let newSensor = SensorRegistry.make() else {
             phase = .noSensor
             haptics.play(.refused)
             return
         }
-        self.sensor = sensor
-        sensorName = sensor.name
-        isSimulated = sensor.isSimulated
+        sensor = newSensor
+        sensorName = newSensor.name
+        isSimulated = newSensor.isSimulated
         stillness.start()
         link.onEvent = { [weak self] in self?.handle($0) }
-        sensor.start { [weak self] sample in
+        newSensor.start { [weak self] sample in
             guard let self else {
                 return
             }
@@ -211,8 +217,6 @@ final class ProbeModel: ObservableObject {
 
     /// A scripted walk for README recordings (`-demo [guide|session]`): the guide pages itself, then a
     /// session runs through its screens on fixed timings. No sensor, link or gamma table is touched.
-    private(set) var demo = false
-    private var demoSession = true
     func startDemo(guide: Bool, session: Bool) {
         demo = true
         demoSession = session

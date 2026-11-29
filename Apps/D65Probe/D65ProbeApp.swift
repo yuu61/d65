@@ -5,8 +5,8 @@ import SwiftUI
 
 /// Same visual language as the Mac: neutral surfaces, one accent, the ring-and-dot mark.
 enum ProbeTheme {
-    static let accent = Color(UIColor {
-        $0.userInterfaceStyle == .dark
+    static let accent = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.55, green: 0.71, blue: 0.93, alpha: 1) : UIColor(
                 red: 0.12,
                 green: 0.34,
@@ -14,8 +14,8 @@ enum ProbeTheme {
                 alpha: 1,
             )
     })
-    static let ok = Color(UIColor {
-        $0.userInterfaceStyle == .dark
+    static let success = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.42, green: 0.78, blue: 0.56, alpha: 1) : UIColor(
                 red: 0.17,
                 green: 0.48,
@@ -23,8 +23,8 @@ enum ProbeTheme {
                 alpha: 1,
             )
     })
-    static let warn = Color(UIColor {
-        $0.userInterfaceStyle == .dark
+    static let warn = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.89, green: 0.66, blue: 0.28, alpha: 1) : UIColor(
                 red: 0.60,
                 green: 0.36,
@@ -174,12 +174,14 @@ struct ProbeView: View {
             Message(
                 mark: .critical,
                 title: "No light sensor in this build",
-                text: "D65 Probe needs a sensor source. The private ambient-light reader lives in local/ and is compiled in only on your own machine.",
+                text: "D65 Probe needs a sensor source. The private ambient-light reader lives in local/ " +
+                    "and is compiled in only on your own machine.",
+                busy: false,
             )
 
         case .searching:
             Message(
-                mark: .none,
+                mark: .neutral,
                 title: "Looking for your Mac…",
                 text: "On the Mac, choose Calibrate Display… in the D65 menu. Both devices need the same Wi-Fi.",
                 busy: true,
@@ -191,16 +193,20 @@ struct ProbeView: View {
                 title: "Local Network is off",
                 text: text + " Turn it on so the probe can find your Mac.",
             ) {
-                Button("Open Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
-                    .buttonStyle(.borderedProminent)
+                Button("Open Settings") {
+                    if let settings = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(settings)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
             }
 
         case .ready:
             Message(
                 mark: .held,
                 title: "Connected",
-                text: "When the Mac shows an outline, press the front of this phone flat inside it, top edge up, and let go of any pressure." +
-                    tapPromise,
+                text: "When the Mac shows an outline, press the front of this phone flat inside it, top edge up, " +
+                    "and let go of any pressure." + tapPromise,
             ) {
                 if model.approachGuide {
                     ApproachGuide(model: model, dimmed: false)
@@ -236,7 +242,7 @@ struct ProbeView: View {
 
         case .cancelled:
             Message(
-                mark: .none,
+                mark: .neutral,
                 title: "Session cancelled",
                 text: "Nothing was kept. Start again on your Mac when you’re ready.",
             ) {
@@ -245,7 +251,7 @@ struct ProbeView: View {
 
         case .measurementComplete:
             Message(
-                mark: .none,
+                mark: .neutral,
                 title: "Measurement complete",
                 text: "The readings are on your Mac. The display was restored.",
             ) {
@@ -253,7 +259,7 @@ struct ProbeView: View {
             }
 
         case let .refused(text):
-            Message(mark: .critical, title: "The Mac refused this probe", text: text)
+            Message(mark: .critical, title: "The Mac refused this probe", text: text, busy: false)
 
         case let .failed(text):
             Message(mark: .stale, title: "Session stopped", text: text) {
@@ -353,6 +359,16 @@ private struct ProbeSettings: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    private let hapticsFooter: LocalizedStringKey = """
+    Taps mark the connection, the start of measuring, each verification pass and the result. \
+    None play while a reading is being taken.
+    """
+    private let approachFooter: LocalizedStringKey = """
+    Shows distance and tilt while you bring the phone to the screen. It doesn’t change the \
+    measurement, which is taken with the phone flat on the glass, so it’s off by default. \
+    The Mac waits for the depth camera to switch off before it samples.
+    """
+
     var body: some View {
         NavigationStack {
             Form {
@@ -362,18 +378,10 @@ private struct ProbeSettings: View {
                     }
                     .pickerStyle(.segmented)
                     Button("Feel the start cue") { model.previewHaptics() }.disabled(model.hapticStrength == .off)
-                } header: { Text("Haptics") } footer: {
-                    Text(
-                        "Taps mark the connection, the start of measuring, each verification pass and the result. None play while a reading is being taken.",
-                    )
-                }
+                } header: { Text("Haptics") } footer: { Text(hapticsFooter) }
                 Section {
                     Toggle("TrueDepth approach guide", isOn: $model.approachGuide)
-                } header: { Text("Approach guide") } footer: {
-                    Text(
-                        "Shows distance and tilt while you bring the phone to the screen. It doesn’t change the measurement, which is taken with the phone flat on the glass, so it’s off by default. The Mac waits for the depth camera to switch off before it samples.",
-                    )
-                }
+                } header: { Text("Approach guide") } footer: { Text(approachFooter) }
                 Section("Help") {
                     Button("Show the guide") { model.showGuide() }
                 }
@@ -429,22 +437,22 @@ private struct DimMessage: View {
 
 /// The ring-and-dot mark shared with the Mac.
 struct ProbeMark: View {
-    enum Mode { case held, stale, none, critical }
+    enum Mode { case held, stale, neutral, critical }
 
     let mode: Mode
 
     var body: some View {
         Canvas { context, size in
             let r = min(size.width, size.height) / 2 - 2
-            let c = CGPoint(x: size.width / 2, y: size.height / 2)
-            let ring = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+            let centre = CGPoint(x: size.width / 2, y: size.height / 2)
+            let ring = CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2)
             context.stroke(
                 Path(ellipseIn: ring),
                 with: .color(mode == .critical ? ProbeTheme.warn : .secondary),
                 lineWidth: 2.5,
             )
-            let d = r * 0.4
-            let dot = CGRect(x: c.x - d, y: c.y - d, width: d * 2, height: d * 2)
+            let dotR = r * 0.4
+            let dot = CGRect(x: centre.x - dotR, y: centre.y - dotR, width: dotR * 2, height: dotR * 2)
             switch mode {
             case .held:
                 context.fill(Path(ellipseIn: dot), with: .color(.primary))
@@ -454,12 +462,15 @@ struct ProbeMark: View {
 
             case .critical:
                 context.fill(
-                    Path(ellipseIn: dot.insetBy(dx: d * 0.4, dy: d * 0.4)),
+                    Path(ellipseIn: dot.insetBy(dx: dotR * 0.4, dy: dotR * 0.4)),
                     with: .color(ProbeTheme.warn),
                 )
 
-            case .none:
-                context.fill(Path(ellipseIn: dot.insetBy(dx: d * 0.45, dy: d * 0.45)), with: .color(.secondary))
+            case .neutral:
+                context.fill(
+                    Path(ellipseIn: dot.insetBy(dx: dotR * 0.45, dy: dotR * 0.45)),
+                    with: .color(.secondary),
+                )
             }
         }
         .accessibilityHidden(true)
@@ -493,16 +504,16 @@ struct StatusMark: View {
             ProbeMark(mode: .critical)
         } else {
             // One clock, paused unless searching: an ambient drift only while it means "looking".
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: mode != .none || reduceMotion)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                MarkCanvas(held: target(at: t), ink: LineInk(scheme: scheme))
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: mode != .neutral || reduceMotion)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                MarkCanvas(held: target(at: time), ink: LineInk(scheme: scheme))
                     .animation(Motion.change(reduceMotion), value: mode)
             }
             .accessibilityHidden(true)
         }
     }
 
-    private func target(at t: Double) -> Double {
+    private func target(at time: Double) -> Double {
         switch mode {
         case .held:
             1
@@ -511,7 +522,7 @@ struct StatusMark: View {
             0.45
 
         default:
-            reduceMotion ? 0.3 : 0.3 + 0.16 * sin(t * 1.1)
+            reduceMotion ? 0.3 : 0.3 + 0.16 * sin(time * 1.1)
         }
     }
 }
@@ -563,8 +574,8 @@ struct D65ProbeApp: App {
                     // normally holds the screen on; keep it on so a capture or test isn't cut by auto-lock.
                     if
                         arguments
-                            .contains(where: {
-                                ["-showcase", "-demo", "-record", "-hapticCheck", "-sensorCheck"].contains($0)
+                            .contains(where: { argument in
+                                ["-showcase", "-demo", "-record", "-hapticCheck", "-sensorCheck"].contains(argument)
                             })
                     {
                         UIApplication.shared.isIdleTimerDisabled = true
@@ -579,7 +590,7 @@ struct D65ProbeApp: App {
                     }
                     #if !targetEnvironment(simulator)
                     if arguments.contains("-sensorCheck") {
-                        SensorCheck.run()
+                        SensorCheck.run(seconds: 8)
                         return
                     }
                     #endif
@@ -587,7 +598,7 @@ struct D65ProbeApp: App {
                         let index = arguments.firstIndex(of: "-record"), index + 2 < arguments.count,
                         let seconds = Double(arguments[index + 1])
                     {
-                        DemoRecorder.start(seconds: seconds, name: arguments[index + 2])
+                        DemoRecorder.start(seconds: seconds, name: arguments[index + 2], width: 360, fps: 24)
                     }
                     if let index = arguments.firstIndex(of: "-demo") {
                         let part = index + 1 < arguments.count ? arguments[index + 1] : ""
@@ -620,7 +631,7 @@ struct D65ProbeApp: App {
 }
 
 extension Message where Actions == EmptyView {
-    init(mark: ProbeMark.Mode, title: String, text: String, busy: Bool = false) {
+    init(mark: ProbeMark.Mode, title: String, text: String, busy: Bool) {
         self.init(mark: mark, title: title, text: text, busy: busy) { EmptyView() }
     }
 }

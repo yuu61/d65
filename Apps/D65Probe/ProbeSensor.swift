@@ -85,6 +85,7 @@ final class StillnessMonitor: @unchecked Sendable {
 protocol ProbeSensor: AnyObject {
     var name: String { get }
     var isSimulated: Bool { get }
+
     func start(_ onSample: @escaping (MeasurementSample) -> Void)
     func stop()
 }

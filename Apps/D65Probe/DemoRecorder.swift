@@ -6,15 +6,22 @@ import UniformTypeIdentifiers
 /// Encodes on its own queue. A frame is written once the next different one arrives, so its delay
 /// covers every identical frame in between.
 private final class GIFEncoder: @unchecked Sendable {
+    /// The latest distinct frame, held until the next one fixes its delay.
+    private struct Frame {
+        let image: CGImage
+        let bytes: Data
+        let time: Double
+    }
+
     private let queue = DispatchQueue(label: "demo-recorder")
     private let url: URL
     private let destination: CGImageDestination
-    private var pending: (image: CGImage, bytes: Data, time: Double)?
+    private var pending: Frame?
     private var written = 0
 
     init?(url: URL) {
         try? FileManager.default.removeItem(at: url)
-        guard let destination = CGImageDestinationCreateWithURL(
+        guard let gifFile = CGImageDestinationCreateWithURL(
             url as CFURL,
             UTType.gif.identifier as CFString,
             100_000,
@@ -23,11 +30,11 @@ private final class GIFEncoder: @unchecked Sendable {
             return nil
         }
         CGImageDestinationSetProperties(
-            destination,
+            gifFile,
             [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary,
         )
         self.url = url
-        self.destination = destination
+        destination = gifFile
     }
 
     func add(_ image: CGImage, at time: Double) {
@@ -37,15 +44,15 @@ private final class GIFEncoder: @unchecked Sendable {
                 return
             }
             flush(until: time)
-            pending = (image, bytes, time)
+            pending = Frame(image: image, bytes: bytes, time: time)
         }
     }
 
     func finish(at time: Double) {
         queue.async { [self] in
             flush(until: time)
-            let ok = CGImageDestinationFinalize(destination)
-            print("[record] \(ok ? "saved" : "failed") \(written) frames to \(url.lastPathComponent)")
+            let saved = CGImageDestinationFinalize(destination)
+            print("[record] \(saved ? "saved" : "failed") \(written) frames to \(url.lastPathComponent)")
         }
     }
 
@@ -54,9 +61,16 @@ private final class GIFEncoder: @unchecked Sendable {
             return
         }
         let delay = max(0.02, time - pending.time)
-        CGImageDestinationAddImage(destination, pending.image, [kCGImagePropertyGIFDictionary: [
-            kCGImagePropertyGIFDelayTime: delay, kCGImagePropertyGIFUnclampedDelayTime: delay,
-        ]] as CFDictionary)
+        CGImageDestinationAddImage(
+            destination,
+            pending.image,
+            [
+                kCGImagePropertyGIFDictionary: [
+                    kCGImagePropertyGIFDelayTime: delay,
+                    kCGImagePropertyGIFUnclampedDelayTime: delay,
+                ],
+            ] as CFDictionary,
+        )
         written += 1
         self.pending = nil
     }
@@ -79,17 +93,17 @@ final class DemoRecorder {
         self.interval = interval
         self.duration = duration
         started = CACurrentMediaTime()
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        let displayLink = CADisplayLink(target: self, selector: #selector(tick))
+        displayLink.add(to: .main, forMode: .common)
+        link = displayLink
     }
 
-    static func start(seconds: Double, name: String, width: CGFloat = 360, fps: Double = 24) {
+    static func start(seconds: Double, name: String, width: CGFloat, fps: Double) {
         let url = URL.documentsDirectory.appending(path: "\(name).gif")
-        guard let encoder = GIFEncoder(url: url) else {
+        guard let gifEncoder = GIFEncoder(url: url) else {
             return
         }
-        current = DemoRecorder(encoder: encoder, width: width, interval: 1 / fps, duration: seconds)
+        current = DemoRecorder(encoder: gifEncoder, width: width, interval: 1 / fps, duration: seconds)
     }
 
     @objc

@@ -44,17 +44,17 @@ final class ALSReader {
             return
         }
         // Type 1 is a monitor client: it observes events without consuming them.
-        guard let client = create(kCFAllocatorDefault, 1, nil) else {
+        guard let monitor = create(kCFAllocatorDefault, 1, nil) else {
             sensorLog.error("IOHIDEventSystemClientCreateWithType(1) returned nil")
             return
         }
         // Matching first, so no unmatched event is ever delivered to this process.
         if matching {
-            setMatching(client, Self.matching as CFDictionary)
+            setMatching(monitor, Self.matching as CFDictionary)
         }
-        self.client = client
-        register(client, readerCallback, Unmanaged.passUnretained(self).toOpaque(), nil)
-        schedule(client, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        client = monitor
+        register(monitor, readerCallback, Unmanaged.passUnretained(self).toOpaque(), nil)
+        schedule(monitor, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         sensorLog.debug("monitor client started (matching \(matching ? "on" : "off", privacy: .public))")
     }
 
@@ -67,7 +67,8 @@ final class ALSReader {
         self.client = nil
     }
 
-    fileprivate func handle(_ event: UnsafeMutableRawPointer?) {
+    /// Called by `readerCallback`, the C callback at file scope, for every event the client delivers.
+    func handle(_ event: UnsafeMutableRawPointer?) {
         guard let event, let api, let type = api.getType?(event) else {
             return
         }
@@ -109,10 +110,10 @@ private struct IOHIDAPI {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY) else {
             return nil
         }
-        var missing: [String] = []
+        var unresolved: [String] = []
         func symbol<T>(_ name: String, as _: T.Type) -> T? {
             guard let pointer = dlsym(handle, name) else {
-                missing.append(name)
+                unresolved.append(name)
                 return nil
             }
             return unsafeBitCast(pointer, to: T.self)
@@ -140,7 +141,7 @@ private struct IOHIDAPI {
         getType = symbol("IOHIDEventGetType", as: (@convention(c) (Event) -> Int32).self)
         getFloat = symbol("IOHIDEventGetFloatValue", as: (@convention(c) (Event, Int32) -> Double).self)
         getDouble = symbol("IOHIDEventGetDoubleValue", as: (@convention(c) (Event, Int32) -> Double).self)
-        self.missing = missing
+        missing = unresolved
     }
 }
 
@@ -161,7 +162,7 @@ private func readerCallback(
 /// which event types reached the process. With matching only type 12 (ambient light) should appear.
 @MainActor
 enum SensorCheck {
-    static func run(seconds: Double = 8) {
+    static func run(seconds: Double) {
         Task { @MainActor in
             for matching in [false, true] {
                 var counts: [Int32: Int] = [:]
