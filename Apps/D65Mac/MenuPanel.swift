@@ -14,20 +14,7 @@ private struct DisplayRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 WhitePointGlyph(mode: row.glyph)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.display.name).fontWeight(.semibold)
-                    Text(row.statusLine)
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(row.error != nil ? Theme.critical : row.stale != nil ? Theme.warn : .secondary)
-                        .lineLimit(2)
-                    if let note = row.note {
-                        Label(note, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(Theme.warn)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                nameAndStatus
                 Spacer(minLength: 8)
                 if row.correction != nil {
                     Toggle("", isOn: Binding(
@@ -54,6 +41,24 @@ private struct DisplayRow: View {
             }
         }
     }
+
+    /// The display's name, its status line and any note under it.
+    private var nameAndStatus: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(row.display.name).fontWeight(.semibold)
+            Text(row.statusLine)
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(row.error != nil ? Theme.critical : row.stale != nil ? Theme.warn : .secondary)
+                .lineLimit(2)
+            if let note = row.note {
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(Theme.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 }
 
 private struct HardwareControlsView: View {
@@ -77,49 +82,55 @@ private struct HardwareControlsView: View {
                     Text("Reading DDC/CI controls…").font(.caption).foregroundStyle(.secondary)
                 }
             } else {
-                ForEach(MonitorAdjustment.allCases, id: \.self) { control in
-                    if let value = state?.values[control] {
-                        HardwareSlider(control: control, value: value, displayName: display.name) { requested in
-                            await agent.adjust(control, to: requested, for: display)
-                        }
-                        .disabled(state?.writing == true)
-                    }
-                }
-                HStack {
-                    Text(state?.values
-                        .isEmpty == false ? "DDC/CI · Hardware" :
-                        "DDC/CI unavailable · Enable it in the monitor’s menu")
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button {
-                        Task { await agent.loadHardwareControls(for: display) }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(state?.writing == true)
-                    .help("Refresh monitor controls")
-                    .accessibilityLabel("Refresh controls for \(display.name)")
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                if let message = state?.message {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(Theme.warn)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if
-                    state?.values[.contrast] != nil,
-                    agent.rows.first(where: { $0.id == display.identity })?.correction != nil
-                {
-                    Text("Changing contrast may make the correction stale.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                controls
             }
         }
         .task(id: agent.controlGeneration) { await agent.loadHardwareControls(for: display) }
+    }
+
+    /// A slider for each control the monitor answered, the DDC/CI status with a refresh button, and
+    /// any warning under them.
+    @ViewBuilder private var controls: some View {
+        ForEach(MonitorAdjustment.allCases, id: \.self) { control in
+            if let value = state?.values[control] {
+                HardwareSlider(control: control, value: value, displayName: display.name) { requested in
+                    await agent.adjust(control, to: requested, for: display)
+                }
+                .disabled(state?.writing == true)
+            }
+        }
+        HStack {
+            Text(state?.values
+                .isEmpty == false ? "DDC/CI · Hardware" :
+                "DDC/CI unavailable · Enable it in the monitor’s menu")
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button {
+                Task { await agent.loadHardwareControls(for: display) }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.borderless)
+            .disabled(state?.writing == true)
+            .help("Refresh monitor controls")
+            .accessibilityLabel("Refresh controls for \(display.name)")
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        if let message = state?.message {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(Theme.warn)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if
+            state?.values[.contrast] != nil,
+            agent.rows.first(where: { $0.id == display.identity })?.correction != nil
+        {
+            Text("Changing contrast may make the correction stale.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

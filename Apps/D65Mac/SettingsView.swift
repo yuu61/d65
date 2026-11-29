@@ -7,45 +7,65 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle(
-                    "Open D65 at login",
-                    isOn: Binding(get: { agent.launchAtLogin }, set: { agent.setLaunchAtLogin($0) }),
-                )
-                Text("macOS removes a correction when D65 quits. Opening at login reapplies it after a restart.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if let error = agent.loginItemError {
-                    Text(error).font(.caption).foregroundStyle(Theme.warn)
-                }
-            }
-            Section {
-                Toggle("Show progress at the bottom of the patches", isOn: $agent.showsProgressOnPatches)
-                Text("""
-                A thin line and a short label in the bottom edge of the display being measured, \
-                away from the sensor.
-                """)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            Section("Data") {
-                LabeledContent("Session records") {
-                    Button("Show in Finder") { NSWorkspace.shared.open(agent.recordDirectory) }
-                }
-                LabeledContent("Kept corrections") {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([agent.store.url]) }
-                }
-            }
-            Section {
-                Text("""
-                Diagnostic tests that write to the monitor over DDC (brightness, contrast, gain) \
-                are only available from the command line: d65 serve --effect-test.
-                """)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
+            loginSection
+            patchesSection
+            dataSection
+            diagnosticsSection
         }
         .formStyle(.grouped)
+    }
+
+    /// Opening at login, which is what puts a kept correction back after a restart.
+    private var loginSection: some View {
+        Section {
+            Toggle(
+                "Open D65 at login",
+                isOn: Binding(get: { agent.launchAtLogin }, set: { agent.setLaunchAtLogin($0) }),
+            )
+            Text("macOS removes a correction when D65 quits. Opening at login reapplies it after a restart.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let error = agent.loginItemError {
+                Text(error).font(.caption).foregroundStyle(Theme.warn)
+            }
+        }
+    }
+
+    /// Whether the patches show the session's progress at their bottom edge.
+    private var patchesSection: some View {
+        Section {
+            Toggle("Show progress at the bottom of the patches", isOn: $agent.showsProgressOnPatches)
+            Text("""
+            A thin line and a short label in the bottom edge of the display being measured, \
+            away from the sensor.
+            """)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Where the session records and the kept corrections are on disk.
+    private var dataSection: some View {
+        Section("Data") {
+            LabeledContent("Session records") {
+                Button("Show in Finder") { NSWorkspace.shared.open(agent.recordDirectory) }
+            }
+            LabeledContent("Kept corrections") {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([agent.store.url]) }
+            }
+        }
+    }
+
+    /// Where the DDC diagnostic tests are, since the app does not offer them.
+    private var diagnosticsSection: some View {
+        Section {
+            Text("""
+            Diagnostic tests that write to the monitor over DDC (brightness, contrast, gain) \
+            are only available from the command line: d65 serve --effect-test.
+            """)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 }
 
