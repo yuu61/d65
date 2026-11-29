@@ -53,15 +53,17 @@ enum Showcase {
                 step: .place,
                 probe: latest?.probe,
                 placement: PlacementReading(state: .settling, luminance: 141.9, steadyFraction: 0.7),
+                patchIndex: 0,
+                record: nil,
             )
             content = AnyView(SessionView(model: session))
 
         case "measure":
-            session.showcase(step: .measure, probe: latest?.probe, patchIndex: 4)
+            session.showcase(step: .measure, probe: latest?.probe, placement: nil, patchIndex: 4, record: nil)
             content = AnyView(SessionView(model: session))
 
         case "review":
-            session.showcase(step: .review, probe: latest?.probe, record: latest)
+            session.showcase(step: .review, probe: latest?.probe, placement: nil, patchIndex: 0, record: latest)
             content = AnyView(SessionView(model: session))
 
         default:
@@ -92,8 +94,8 @@ enum Showcase {
         if let output = argument(after: "--output") {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2.5)) // let async reads (DDC, records) settle
-                let ok = snapshot(created, to: URL(fileURLWithPath: output))
-                print(ok ? "SHOWCASE_SAVED \(output)" : "SHOWCASE_FAILED")
+                let saved = snapshot(created, to: URL(fileURLWithPath: output))
+                print(saved ? "SHOWCASE_SAVED \(output)" : "SHOWCASE_FAILED")
                 fflush(stdout)
                 exit(0) // skip the agent's shutdown path entirely
             }

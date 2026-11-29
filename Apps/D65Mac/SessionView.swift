@@ -14,9 +14,10 @@ private struct PrepareStep: View {
         Text("Calibrate a display").font(.title2.weight(.semibold))
         Picker("Display", selection: $model.selectedID) {
             ForEach(model.displays) { display in
-                Text(
-                    "\(display.name) — \(display.width) × \(display.height) · \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? " · built-in" : "")",
-                )
+                Text("""
+                \(display.name) — \(display.width) × \(display.height) · \
+                \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? " · built-in" : "")
+                """)
                 .tag(Optional(display.id))
             }
         }
@@ -36,10 +37,12 @@ private struct PrepareStep: View {
         VStack(alignment: .leading, spacing: 8) {
             Guide("Dim the room. Strong ambient light makes the blue patch unmeasurable.")
             Guide(
-                "Leave contrast and the picture preset as they are. D65 records them, and changing either later makes the correction stale.",
+                "Leave contrast and the picture preset as they are. "
+                    + "D65 records them, and changing either later makes the correction stale.",
             )
             Guide(
-                "You’ll press the iPhone face-down against the screen, inside an outline. Its own screen goes dark while it measures.",
+                "You’ll press the iPhone face-down against the screen, inside an outline. "
+                    + "Its own screen goes dark while it measures.",
             )
         }
         VStack(alignment: .leading, spacing: 6) {
@@ -98,9 +101,10 @@ private struct PlaceStep: View {
 
     var body: some View {
         Text("Place the phone on the outline").font(.title2.weight(.semibold))
-        Text(
-            "Press the front of the iPhone flat against \(model.selected?.name ?? "the display"), inside the outline, top edge up. Measuring starts when the readings settle.",
-        )
+        Text("""
+        Press the front of the iPhone flat against \(model.selected?.name ?? "the display"), inside the outline, \
+        top edge up. Measuring starts when the readings settle.
+        """)
         .foregroundStyle(.secondary)
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
             GridRow {
@@ -125,7 +129,7 @@ private struct PlaceStep: View {
         VStack(alignment: .leading, spacing: 6) {
             ProgressView(value: model.placement.steadyFraction)
                 .animation(Motion.follow(reduceMotion), value: model.placement.steadyFraction)
-                .tint(model.placement.state == .settled ? Theme.ok : .secondary)
+                .tint(model.placement.state == .settled ? Theme.success : .secondary)
             Text(placementText).font(.callout).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -198,7 +202,7 @@ private struct ReviewStep: View {
                 Banner(tone: .warning, title: "The session record couldn’t be saved", detail: saveError)
             }
             let trajectory = record.whiteTrajectory
-            if trajectory.count > 0, summary.tone != .critical {
+            if !trajectory.isEmpty, summary.tone != .critical {
                 HStack(alignment: .top, spacing: 14) {
                     ChromaticityPlot(points: trajectory, metric: record.configuration.metric, reveal: reveal)
                         .frame(width: 220, height: 220)
@@ -222,13 +226,13 @@ private struct ReviewStep: View {
                             record.bestGains?.isIdentity == false
                         {
                             CountingFigure(
-                                label: "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")",
+                                label: errorLabel(record),
                                 before: before,
                                 after: before + (best - before) * reveal,
                             )
                         } else {
                             Figure(
-                                label: "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")",
+                                label: errorLabel(record),
                                 before: Format.deltaE(record.baselineDeltaE),
                                 after: record.bestGains?.isIdentity == false ? Format.deltaE(record.bestDeltaE) : nil,
                             )
@@ -246,9 +250,10 @@ private struct ReviewStep: View {
                                 after: String(format: "%+.0f %%", (gains.luminanceScale - 1) * 100),
                             )
                         }
-                        Text(
-                            "Measured in this session with the phone in place. Absolute kelvin from this sensor is approximate.",
-                        )
+                        Text("""
+                        Measured in this session with the phone in place. \
+                        Absolute kelvin from this sensor is approximate.
+                        """)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
@@ -302,10 +307,10 @@ private struct ReviewStep: View {
                     GridRow {
                         Text("Record").foregroundStyle(.secondary)
                         Button(record.id.uuidString.prefix(8) + "….json") {
-                            NSWorkspace.shared
-                                .activateFileViewerSelecting([model.agent
-                                        .recordDirectory
-                                        .appendingPathComponent(record.id.uuidString + ".json")])
+                            let file = model.agent
+                                .recordDirectory
+                                .appendingPathComponent(record.id.uuidString + ".json")
+                            NSWorkspace.shared.activateFileViewerSelecting([file])
                         }.buttonStyle(.link)
                     }
                 }
@@ -334,6 +339,11 @@ private struct ReviewStep: View {
     private func bestChromaticity(_ record: ExperimentRecord) -> Chromaticity? {
         record.passes.min { $0.deltaE < $1.deltaE }?.measured.chromaticity
     }
+
+    /// The white-error figure's caption: the metric, and the viewer's observer when the target had one.
+    private func errorLabel(_ record: ExperimentRecord) -> String {
+        "\(record.configuration.metric.label) to D65\(record.viewerObserver.map { " (\($0.rawValue))" } ?? "")"
+    }
 }
 
 /// Who should see D65, and the display spectra that make a non-1931 viewer possible.
@@ -350,9 +360,10 @@ private struct WhiteTargetSection: View {
             .fixedSize()
             HStack(spacing: 8) {
                 if let spectra = model.spectra {
-                    Text(
-                        "Primary spectra: \(spectra.source) · \(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound)) nm",
-                    )
+                    Text("""
+                    Primary spectra: \(spectra.source) · \
+                    \(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound)) nm
+                    """)
                     Button("Remove") { model.removeSpectra() }.buttonStyle(.link)
                 } else {
                     Text("No primary spectra for this display")
@@ -366,7 +377,8 @@ private struct WhiteTargetSection: View {
             } else if model.viewer != .cie1931TwoDegree {
                 if let target = model.whiteTarget {
                     Text(String(
-                        format: "On this display, D65 for %@ is x %.4f y %.4f to the iPhone’s CIE 1931 sensor, ΔE00 %.1f from standard D65.",
+                        format: "On this display, D65 for %@ is x %.4f y %.4f to the iPhone’s CIE 1931 sensor, "
+                            + "ΔE00 %.1f from standard D65.",
                         model.viewer.rawValue,
                         target.x,
                         target.y,
@@ -376,9 +388,10 @@ private struct WhiteTargetSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(
-                        "Import the display’s primary spectra (CSV of wavelength, red, green, blue from a spectroradiometer) to use this target.",
-                    )
+                    Text("""
+                    Import the display’s primary spectra \
+                    (CSV of wavelength, red, green, blue from a spectroradiometer) to use this target.
+                    """)
                     .font(.caption)
                     .foregroundStyle(Theme.warn)
                     .fixedSize(horizontal: false, vertical: true)
@@ -487,7 +500,8 @@ struct Banner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: icon).foregroundStyle(Theme.tone(tone))
+            // The title says in words what the icon and its colour show.
+            Image(systemName: icon).foregroundStyle(Theme.tone(tone)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundStyle(Theme.tone(tone))
                 if let detail {

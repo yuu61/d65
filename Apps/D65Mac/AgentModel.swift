@@ -30,6 +30,9 @@ final class AgentModel: ObservableObject {
     let recordDirectory: URL
 
     private var poll: Timer?
+    /// The display-change and wake observers. Like the poll timer they last as long as this
+    /// model, which lives for the whole run of the app.
+    private var observers: [NSObjectProtocol] = []
 
     var rows: [Row] {
         core.rows
@@ -74,13 +77,13 @@ final class AgentModel: ObservableObject {
 
     /// `holdsDisplays: false` reads the store and the monitors but never writes a gamma table
     /// (used by the debug showcase, which may run beside the real agent).
-    init(holdsDisplays: Bool = true) {
+    init(holdsDisplays: Bool) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("D65", isDirectory: true)
-        let platform = MacAgentPlatform()
-        self.platform = platform
+        let agentPlatform = MacAgentPlatform()
+        platform = agentPlatform
         core = CorrectionAgent(
-            platform: platform,
+            platform: agentPlatform,
             store: CorrectionStore(url: support.appendingPathComponent("Corrections.json")),
             log: UnifiedAgentLog(),
             holdsDisplays: holdsDisplays,
@@ -92,20 +95,21 @@ final class AgentModel: ObservableObject {
         guard holdsDisplays else {
             return
         }
-        NotificationCenter.default.addObserver(
+        let screensChanged = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
             queue: .main,
         ) { [weak self] _ in
             Task { @MainActor in self?.core.displaysReconfigured() }
         }
-        NSWorkspace.shared.notificationCenter.addObserver(
+        let woke = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: .main,
         ) { [weak self] _ in
             Task { @MainActor in _ = self?.core.systemDidWake() }
         }
+        observers = [screensChanged, woke]
         poll = Timer.scheduledTimer(withTimeInterval: CorrectionAgent.pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in _ = self?.core.pollMonitorSettings() }
         }
@@ -174,16 +178,16 @@ final class AgentModel: ObservableObject {
             loginItemError = nil
         } catch {
             loginItemError = "macOS refused: \(error.localizedDescription)"
-            Log.lifecycle
-                .error(
-                    "launch at login \(enabled ? "register" : "unregister", privacy: .public) failed: \(String(describing: error), privacy: .public)",
-                )
+            Log.lifecycle.error("""
+            launch at login \(enabled ? "register" : "unregister", privacy: .public) failed: \
+            \(String(describing: error), privacy: .public)
+            """)
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        Log.lifecycle
-            .notice(
-                "launch at login is \(self.launchAtLogin ? "on" : "off", privacy: .public) (status \(SMAppService.mainApp.status.rawValue))",
-            )
+        Log.lifecycle.notice("""
+        launch at login is \(self.launchAtLogin ? "on" : "off", privacy: .public) \
+        (status \(SMAppService.mainApp.status.rawValue))
+        """)
     }
 
     /// SwiftUI already tracks `core` where a view reads it; this also tells anything subscribed to
@@ -217,7 +221,7 @@ extension DisplayStatus {
             return .paused
 
         case .inactive:
-            return .none
+            return .uncorrected
         }
     }
 }

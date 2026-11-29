@@ -27,9 +27,8 @@ enum SessionWindowPlacement {
     static func moveAway(from displayID: UInt32) {
         guard
             let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(identifier) == true }),
-            let other = NSScreen.screens.first(where: {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                    .uint32Value != displayID
+            let other = NSScreen.screens.first(where: { screen in
+                (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32) != displayID
             })
         else {
             return
@@ -179,7 +178,8 @@ final class SessionModel: ObservableObject {
             softwareRevision: revision,
             log: UnifiedAgentLog(),
         ) {
-            try CalibrationService(recordDirectory: recordDirectory, softwareRevision: revision)
+            // The probe's port, the one `d65 serve` listens on unless told otherwise.
+            try CalibrationService(port: 50_515, recordDirectory: recordDirectory, softwareRevision: revision)
         }
         // Remembered between sessions; CIEDE2000 and the probe's observer unless the user picks otherwise.
         flow.metric = WhiteErrorMetric(rawValue: UserDefaults.standard.string(forKey: "metric") ?? "") ?? .ciede2000
@@ -204,10 +204,10 @@ final class SessionModel: ObservableObject {
     /// Debug showcase only: put the window in a given step without a probe or a running engine.
     func showcase(
         step: Step,
-        probe: ProbeIdentity? = nil,
-        placement: PlacementReading? = nil,
-        patchIndex: Int = 0,
-        record: ExperimentRecord? = nil,
+        probe: ProbeIdentity?,
+        placement: PlacementReading?,
+        patchIndex: Int,
+        record: ExperimentRecord?,
     ) {
         flow.showcase(step: step, probe: probe, placement: placement, patchIndex: patchIndex, record: record)
     }

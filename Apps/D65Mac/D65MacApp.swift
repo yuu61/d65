@@ -69,15 +69,15 @@ final class D65AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Restore every display before exiting: cancel a running session (the engine restores), then release holds.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let agent = agent ?? Showcase.models?.0
-        let session = session ?? Showcase.models?.1
+        let agentModel = agent ?? Showcase.models?.0
+        let sessionModel = session ?? Showcase.models?.1
         let reason = QuitReason.describe()
-        let held = agent?.heldCount ?? 0
+        let held = agentModel?.heldCount ?? 0
         Log.lifecycle.notice("quit requested (\(reason, privacy: .public)); \(held) correction(s) held")
         let started = ContinuousClock.now
         Task {
-            await session?.shutdown()
-            let failures = agent?.releaseAll() ?? 0
+            await sessionModel?.shutdown()
+            let failures = agentModel?.releaseAll() ?? 0
             let elapsed = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds]))
             if failures == 0 {
                 Log.lifecycle.notice("restored \(held) display(s) in \(elapsed, privacy: .public); exiting")
@@ -220,15 +220,15 @@ struct D65MacApp: App {
         .defaultPosition(.center)
 
         Settings {
-            SettingsView(agent: agent)
+            SettingsView(agent: agent, tab: .general)
         }
     }
 
     init() {
-        let agent = AgentModel(holdsDisplays: !Showcase.isActive)
-        _agent = StateObject(wrappedValue: agent)
-        let session = SessionModel(agent: agent)
-        _session = StateObject(wrappedValue: session)
-        Showcase.models = (agent, session)
+        let agentModel = AgentModel(holdsDisplays: !Showcase.isActive)
+        _agent = StateObject(wrappedValue: agentModel)
+        let sessionModel = SessionModel(agent: agentModel)
+        _session = StateObject(wrappedValue: sessionModel)
+        Showcase.models = (agentModel, sessionModel)
     }
 }
