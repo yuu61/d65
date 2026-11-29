@@ -186,8 +186,10 @@ written otherwise, on the one line it covers and with its reason.
 
 SwiftFormat decides the layout; the options in `.swiftformat` are chosen so that its output satisfies
 SwiftLint's layout rules. Run `swiftformat .` before `swiftlint lint`. SwiftLint's analyzer rules
-(unused imports and declarations) need a compiler log, so they run in the two macOS jobs instead:
-`swiftlint analyze --strict --compiler-log-path <xcodebuild log>`.
+(unused declarations, captured variables, typed array initialisers) need a compiler log, so they run
+in the two macOS jobs instead: `swiftlint analyze --strict --compiler-log-path <xcodebuild log>`.
+They cover the code that builds on macOS; the Windows-only code and the CLI are left out, because
+SourceKit crashes on their Windows branches. `unused_import` is off: `.swiftlint.yml` says why.
 
 The app build stamps `git describe --always --dirty` into `D65SoftwareRevision` using
 `scripts/stamp-revision.sh`. Core/measurement/session code uses Swift 6. Platform host and CLI remain
