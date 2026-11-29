@@ -11,6 +11,16 @@ public struct SessionSummary: Sendable, Equatable {
         case critical = "critical"
     }
 
+    /// The summary of one outcome, as the initialiser assigns it.
+    private struct Parts {
+        let tone: Tone
+        let title: String
+        let detail: String
+        let suggestion: String?
+        let canKeep: Bool
+        let canRetry: Bool
+    }
+
     public let tone: Tone
     public let title: String
     public let detail: String
@@ -21,115 +31,13 @@ public struct SessionSummary: Sendable, Equatable {
     public let canRetry: Bool
 
     public init(record: ExperimentRecord) {
-        let display = record.display.name
-        let before = record.baselineDeltaE, best = record.bestDeltaE
-        let improvement = Self.improvement(in: record)
-        let improved = improvement != nil
-        let fmt = { (value: Double) in String(format: "%.1f", value) }
-        let unit = record.configuration.metric.label
-
-        if !record.restorationErrors.isEmpty {
-            tone = .critical
-            title = "D65 couldn’t confirm \(display) was restored"
-            detail = record.restorationErrors.joined(separator: "\n")
-            suggestion = "Reset the display’s colours, then check the monitor’s own settings."
-            canKeep = false
-            canRetry = false
-            return
-        }
-        switch record.outcome {
-        case .converged:
-            tone = .success
-            title = "White is within tolerance"
-            detail = "\(unit) to D65 went from \(fmt(before ?? .nan)) to \(fmt(best ?? .nan)), "
-                + "measured in this session."
-            suggestion = nil
-            canKeep = improved
-            canRetry = true
-
-        case .stoppedImproving, .exhausted:
-            tone = improved ? .partial : .info
-            title = improved ? "Improved, then levelled off" : "No pass improved the white"
-            detail = improvement.map { errors in
-                "\(unit) went from \(fmt(errors.before)) to \(fmt(errors.best)). "
-                    + "Further passes didn’t help, so the best pass is shown."
-            } ?? "Every measured correction was no better than the original, so nothing is applied."
-            suggestion = improved ? nil : "Make sure the phone stays flat and still, then try again."
-            canKeep = improved
-            canRetry = true
-
-        case .confirmed:
-            tone = .success
-            title = "Already within tolerance"
-            let threshold = fmt(record.configuration.gate.minimumPreCorrectionDeltaE)
-            detail = "White measured \(unit) \(fmt(before ?? .nan)) from D65, inside the \(threshold) threshold. "
-                + "No correction is needed."
-            suggestion = nil
-            canKeep = false
-            canRetry = true
-
-        case .rejected:
-            tone = .info
-            title = "No correction passed the quality gate"
-            detail = record.terminationReason.contains("luminance")
-                ? ("Fixing this white would dim the screen by more than "
-                    + "\(Int(record.configuration.gate.maximumLuminanceLoss * 100)) %. \(display) is unchanged.")
-                : "No correction was predicted to help enough. \(display) is unchanged."
-            suggestion = "Try the monitor’s 6500 K or sRGB picture preset, then calibrate again."
-            canKeep = false
-            canRetry = true
-
-        case .measured:
-            tone = .info
-            title = "Measurement complete"
-            detail = before.map { "White measured \(unit) \(fmt($0)) from D65. Nothing was changed." }
-                ?? "Nothing was changed."
-            suggestion = nil
-            canKeep = false
-            canRetry = true
-
-        case .cancelled:
-            tone = .info
-            title = "Cancelled"
-            detail = "\(display) is back to its original white."
-            suggestion = nil
-            canKeep = false
-            canRetry = true
-
-        case .failed:
-            let phase = record.failedPhase ?? "a patch"
-            canKeep = false
-            canRetry = true
-            suggestion = nil
-            switch record.failure {
-            case .noConsensus, .insufficientSamples:
-                tone = .warning
-                title = "Readings for \(phase) disagreed"
-                detail = "The phone probably moved during the patch. \(display) is back to its original white."
-
-            case .invalidMeasurement:
-                tone = .warning
-                title = "The phone read almost no light"
-                detail = "Its top edge, where the sensor is, must sit inside the outline, "
-                    + "pressed flat against the screen."
-
-            case .disconnected:
-                tone = .warning
-                title = "The iPhone disconnected during \(phase)"
-                detail = "Keep D65 Probe open and the phone on the same Wi-Fi. "
-                    + "\(display) is back to its original white."
-
-            case .displayChanged:
-                tone = .warning
-                title = "\(display) changed mode during the session"
-                detail = "Leave resolution and refresh rate unchanged while measuring. The display was restored."
-
-            default:
-                tone = .warning
-                title = "The session stopped"
-                detail = record.terminationReason
-            }
-        }
+        let parts = Self.parts(for: record)
+        tone = parts.tone
+        title = parts.title
+        detail = parts.detail
+        suggestion = parts.suggestion
+        canKeep = parts.canKeep
+        canRetry = parts.canRetry
     }
 
     /// The verdict the probe shows. Only a kept-worthy result is reported as improved.
@@ -138,6 +46,182 @@ public struct SessionSummary: Sendable, Equatable {
             return .confirmed
         }
         return Self(record: record).canKeep ? .improved : .rejected
+    }
+
+    /// A failed restoration outweighs the outcome: it is all the summary reports.
+    private static func parts(for record: ExperimentRecord) -> Parts {
+        if !record.restorationErrors.isEmpty {
+            return unrestored(record)
+        }
+        return switch record.outcome {
+        case .converged:
+            converged(record)
+
+        case .stoppedImproving, .exhausted:
+            levelledOff(record)
+
+        case .confirmed:
+            confirmed(record)
+
+        case .rejected:
+            rejected(record)
+
+        case .measured:
+            measured(record)
+
+        case .cancelled:
+            cancelled(record)
+
+        case .failed:
+            failed(record)
+        }
+    }
+
+    private static func unrestored(_ record: ExperimentRecord) -> Parts {
+        let display = record.display.name
+        return Parts(
+            tone: .critical,
+            title: "D65 couldn’t confirm \(display) was restored",
+            detail: record.restorationErrors.joined(separator: "\n"),
+            suggestion: "Reset the display’s colours, then check the monitor’s own settings.",
+            canKeep: false,
+            canRetry: false,
+        )
+    }
+
+    private static func converged(_ record: ExperimentRecord) -> Parts {
+        let before = record.baselineDeltaE, best = record.bestDeltaE
+        let improved = Self.improvement(in: record) != nil
+        let unit = record.configuration.metric.label
+        return Parts(
+            tone: .success,
+            title: "White is within tolerance",
+            detail: "\(unit) to D65 went from \(fmt(before ?? .nan)) to \(fmt(best ?? .nan)), "
+                + "measured in this session.",
+            suggestion: nil,
+            canKeep: improved,
+            canRetry: true,
+        )
+    }
+
+    private static func levelledOff(_ record: ExperimentRecord) -> Parts {
+        let improvement = Self.improvement(in: record)
+        let improved = improvement != nil
+        let unit = record.configuration.metric.label
+        return Parts(
+            tone: improved ? .partial : .info,
+            title: improved ? "Improved, then levelled off" : "No pass improved the white",
+            detail: improvement.map { errors in
+                "\(unit) went from \(fmt(errors.before)) to \(fmt(errors.best)). "
+                    + "Further passes didn’t help, so the best pass is shown."
+            } ?? "Every measured correction was no better than the original, so nothing is applied.",
+            suggestion: improved ? nil : "Make sure the phone stays flat and still, then try again.",
+            canKeep: improved,
+            canRetry: true,
+        )
+    }
+
+    private static func confirmed(_ record: ExperimentRecord) -> Parts {
+        let before = record.baselineDeltaE
+        let unit = record.configuration.metric.label
+        let threshold = fmt(record.configuration.gate.minimumPreCorrectionDeltaE)
+        return Parts(
+            tone: .success,
+            title: "Already within tolerance",
+            detail: "White measured \(unit) \(fmt(before ?? .nan)) from D65, inside the \(threshold) threshold. "
+                + "No correction is needed.",
+            suggestion: nil,
+            canKeep: false,
+            canRetry: true,
+        )
+    }
+
+    private static func rejected(_ record: ExperimentRecord) -> Parts {
+        let display = record.display.name
+        return Parts(
+            tone: .info,
+            title: "No correction passed the quality gate",
+            detail: record.terminationReason.contains("luminance")
+                ? ("Fixing this white would dim the screen by more than "
+                    + "\(Int(record.configuration.gate.maximumLuminanceLoss * 100)) %. \(display) is unchanged.")
+                : "No correction was predicted to help enough. \(display) is unchanged.",
+            suggestion: "Try the monitor’s 6500 K or sRGB picture preset, then calibrate again.",
+            canKeep: false,
+            canRetry: true,
+        )
+    }
+
+    private static func measured(_ record: ExperimentRecord) -> Parts {
+        let before = record.baselineDeltaE
+        let unit = record.configuration.metric.label
+        return Parts(
+            tone: .info,
+            title: "Measurement complete",
+            detail: before.map { "White measured \(unit) \(fmt($0)) from D65. Nothing was changed." }
+                ?? "Nothing was changed.",
+            suggestion: nil,
+            canKeep: false,
+            canRetry: true,
+        )
+    }
+
+    private static func cancelled(_ record: ExperimentRecord) -> Parts {
+        let display = record.display.name
+        return Parts(
+            tone: .info,
+            title: "Cancelled",
+            detail: "\(display) is back to its original white.",
+            suggestion: nil,
+            canKeep: false,
+            canRetry: true,
+        )
+    }
+
+    /// What went wrong, by the kind of failure; the record's reason for any other kind.
+    private static func failed(_ record: ExperimentRecord) -> Parts {
+        let display = record.display.name
+        let phase = record.failedPhase ?? "a patch"
+        let failureTone: Tone, failureTitle: String, failureDetail: String
+        switch record.failure {
+        case .noConsensus, .insufficientSamples:
+            failureTone = .warning
+            failureTitle = "Readings for \(phase) disagreed"
+            failureDetail = "The phone probably moved during the patch. \(display) is back to its original white."
+
+        case .invalidMeasurement:
+            failureTone = .warning
+            failureTitle = "The phone read almost no light"
+            failureDetail = "Its top edge, where the sensor is, must sit inside the outline, "
+                + "pressed flat against the screen."
+
+        case .disconnected:
+            failureTone = .warning
+            failureTitle = "The iPhone disconnected during \(phase)"
+            failureDetail = "Keep D65 Probe open and the phone on the same Wi-Fi. "
+                + "\(display) is back to its original white."
+
+        case .displayChanged:
+            failureTone = .warning
+            failureTitle = "\(display) changed mode during the session"
+            failureDetail = "Leave resolution and refresh rate unchanged while measuring. The display was restored."
+
+        default:
+            failureTone = .warning
+            failureTitle = "The session stopped"
+            failureDetail = record.terminationReason
+        }
+        return Parts(
+            tone: failureTone,
+            title: failureTitle,
+            detail: failureDetail,
+            suggestion: nil,
+            canKeep: false,
+            canRetry: true,
+        )
+    }
+
+    private static func fmt(_ value: Double) -> String {
+        String(format: "%.1f", value)
     }
 
     /// The baseline and best error of a result worth keeping: a correction other than identity that
