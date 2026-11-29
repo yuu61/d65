@@ -85,6 +85,8 @@ public protocol AgentPlatform: Sendable {
 
 @MainActor
 public extension AgentPlatform {
+    /// Nothing to recover: the default, for platforms where the system reverts a table when the
+    /// process exits.
     func recoverLeftoverTables() -> [TableJournal.Recovery] {
         []
     }

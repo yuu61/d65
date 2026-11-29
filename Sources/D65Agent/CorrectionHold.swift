@@ -17,21 +17,28 @@ public final class CorrectionHold {
         case paused = "paused"
     }
 
+    /// Whether a correction is on the display, and in which role.
     public private(set) var state: State = .inactive
+    /// The correction in hand, also while it is paused; nil when inactive.
     public private(set) var gains: RGBGains?
+    /// The display gamma the gains were last written with.
     public private(set) var gamma: Double = 2.2
 
     private let backend: any TransferTableBackend
     private var transaction: TransferTableTransaction?
 
+    /// A hold over one display's transfer table. Nothing is read or written until the first
+    /// correction is applied; that write captures the table as the original.
     public init(backend: any TransferTableBackend) {
         self.backend = backend
     }
 
+    /// Put a session's result on the display for review. It is not kept until `keep()`.
     public func preview(_ gains: RGBGains, gamma: Double) throws {
         try apply(gains, gamma: gamma, as: .previewing)
     }
 
+    /// Put a kept correction on the display, scaling the original table, not what is showing.
     public func hold(_ gains: RGBGains, gamma: Double) throws {
         try apply(gains, gamma: gamma, as: .held)
     }

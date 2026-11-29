@@ -26,25 +26,46 @@ public final class SessionFlow {
         }
     }
 
+    /// The step the session window shows.
     public private(set) var step: Step = .prepare
+    /// The online displays to choose from, external ones first. `reloadDisplays()` fills it.
     public private(set) var displays: [DisplayInfo] = []
+    /// The display to calibrate, by its current ID. `reloadDisplays()` chooses the preferred display
+    /// when this names none of them.
     public var selectedID: UInt32?
+    /// Measure and report the white without correcting it.
     public var measureOnly = false
+    /// How white error is scored for the gate, the target and the stopping rule.
     public var metric: WhiteErrorMetric = .ciede2000
     /// Who should see the result as D65. Anything but CIE 1931 2° needs the display's primary spectra.
     public var viewer: Observer = .cie1931TwoDegree
+    /// The selected display's guarded monitor settings as `readMonitorSettings()` last read them.
+    /// A setting that didn't answer is left out; with no DDC/CI it is empty.
     public private(set) var monitorSettings: [String: UInt16] = [:]
+    /// The connected probe; nil while none is connected.
     public private(set) var probe: ProbeIdentity?
+    /// A problem to show on the current step, such as a listener that failed, a probe that was
+    /// refused or a run that couldn't start. Nil when there is none.
     public private(set) var notice: String?
+    /// When the flow last began waiting for a probe, so the window can offer help after a while.
     public private(set) var waitingSince: Date?
+    /// The latest placement reading while the phone is being placed.
     public private(set) var placement = PlacementReading(state: .waiting)
+    /// The index of the patch being measured. It equals `patchCount` once correction passes begin.
     public private(set) var patchIndex = 0
+    /// The name of the patch being measured.
     public private(set) var phase = ""
+    /// The correction passes measured so far in this run.
     public private(set) var passes: [CorrectionPass] = []
+    /// The pass whose white is being measured right now, if one is.
     public private(set) var verifyingPass: Int?
+    /// The finished session's record, which Review shows.
     public private(set) var record: ExperimentRecord?
+    /// What that record means for the user, including whether the result can be kept.
     public private(set) var summary: SessionSummary?
+    /// Why the finished session's record couldn't be saved; nil when it was.
     public private(set) var saveError: String?
+    /// Why the last spectra import failed; nil when it succeeded.
     public private(set) var spectraError: String?
     /// Show the original table while reviewing a result.
     public var comparing = false {
@@ -56,8 +77,10 @@ public final class SessionFlow {
     /// The most recent start, which finishes once the run has been handed to the engine (or not).
     public private(set) var lastStart: Task<Void, Never>?
 
+    /// What the flow asks of the windowing system (see `SessionCue`). The platform shell sets it.
     @ObservationIgnored public var onCue: ((SessionCue) -> Void)?
 
+    /// The imported primary spectra, per display. `importSpectra(from:)` and `removeSpectra()` write it.
     public let spectraStore: PrimarySpectraStore
 
     private let keeper: any CorrectionKeeping
@@ -74,10 +97,12 @@ public final class SessionFlow {
 
     // MARK: Target
 
+    /// The display `selectedID` names, when it is online.
     public var selected: DisplayInfo? {
         displays.first { $0.id == selectedID }
     }
 
+    /// The selected display's imported primary spectra, if it has any.
     public var spectra: PrimarySpectra? {
         _ = spectraRevision
         guard let selected else {
@@ -97,14 +122,19 @@ public final class SessionFlow {
         return configuration
     }
 
+    /// The white the session will steer to, in the probe's observer. Nil when the chosen viewer
+    /// can't be served: the display has no usable primary spectra.
     public var whiteTarget: Chromaticity? {
         try? targetConfiguration.whiteTarget()
     }
 
+    /// How many patches a session measures before any correction pass.
     public var patchCount: Int {
         CalibrationPatch.sequence.count
     }
 
+    /// A rough estimate of the seconds left in Measure: the patches still to come, plus two more
+    /// measurements when correcting.
     public var secondsRemaining: Int {
         let config = CalibrationConfiguration(mode: .calibrate)
         let per = config.settlingSeconds + config.samplingSeconds
@@ -155,6 +185,8 @@ public final class SessionFlow {
         summary = record.map(SessionSummary.init)
     }
 
+    /// Import the selected display's primary spectra from a CSV file and store them. A file that
+    /// can't be read or used sets `spectraError` instead.
     public func importSpectra(from url: URL) {
         guard let display = selected else {
             return
@@ -179,6 +211,7 @@ public final class SessionFlow {
         spectraRevision += 1
     }
 
+    /// Forget the selected display's primary spectra.
     public func removeSpectra() {
         guard let display = selected else {
             return
@@ -189,6 +222,8 @@ public final class SessionFlow {
 
     // MARK: Displays
 
+    /// List the online displays again, choose the preferred one when the selection has gone, and
+    /// read the selected display's monitor settings.
     public func reloadDisplays() {
         displays = platform.onlineDisplays().sorted { !$0.isBuiltin && $1.isBuiltin }
         if selected == nil {
@@ -214,6 +249,9 @@ public final class SessionFlow {
 
     // MARK: Steps
 
+    /// Leave Prepare. The first time, this creates the probe host and starts listening; if that
+    /// fails the flow stays on Prepare with a `notice`. It goes on to Place when a probe is
+    /// already connected, and to Connect otherwise.
     public func continueFromPrepare() {
         notice = nil
         if service == nil {
@@ -275,6 +313,10 @@ public final class SessionFlow {
         return start
     }
 
+    /// The window's Back or Cancel. Connect and Place return to Prepare, ending any placement.
+    /// Measure cancels the session: a run that hasn't started yet is dropped and the flow returns to
+    /// Place; a running one is cancelled, and Review follows once the engine has finished restoring.
+    /// Prepare and Review ignore it.
     public func back() {
         switch step {
         case .connect:
@@ -300,6 +342,8 @@ public final class SessionFlow {
         }
     }
 
+    /// From Review: drop the result and place the phone again, or wait for a probe when none is
+    /// connected.
     public func tryAgain() {
         keeper.finishCalibration()
         if probe != nil {

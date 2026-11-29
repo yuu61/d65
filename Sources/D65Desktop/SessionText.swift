@@ -28,6 +28,7 @@ public extension SessionFlow {
         }
     }
 
+    /// The Measure step's heading: which patch is being measured, or that the correction is under way.
     var measureTitle: String {
         if let pass = verifyingPass {
             return "Correcting · pass \(pass) of up to 3"
@@ -38,6 +39,8 @@ public extension SessionFlow {
         return "Measuring · \(patchIndex + 1) of \(patchCount) · \(phase)"
     }
 
+    /// Under the Measure step's progress: the time left while patches are measured, then what the
+    /// correction passes are doing.
     var measureFootnote: String {
         patchIndex < patchCount
             ? "About \(secondsRemaining) s left. Keep the phone still; readings taken while it moves are discarded."
@@ -61,12 +64,15 @@ public extension SessionFlow {
             .joined(separator: ", ")
     }
 
+    /// What the chosen colour-difference metric does in a session, under its picker in Prepare.
     var metricExplanation: String {
         metric == .ciede2000
             ? "Scores the white against D65 for the quality gate and the stopping rule. Review shows both metrics."
             : "CAM16-UCS, viewed adapted to D65. The gate keeps its thresholds, which were chosen on CIEDE2000; Review shows both metrics."
     }
 
+    /// The selected display's imported primary spectra, by source and wavelength range, or that it
+    /// has none.
     var spectraText: String {
         guard let spectra else {
             return "No primary spectra for this display"

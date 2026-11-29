@@ -130,9 +130,13 @@ public final class CorrectionStore {
         var corrections: [StoredCorrection]
     }
 
+    /// The JSON file the store loads when it is created and rewrites on every change.
     public let url: URL
+    /// Every kept correction: at most one per display identity and mode.
     public private(set) var corrections: [StoredCorrection] = []
 
+    /// Load the store at `url`. A file that is missing, unreadable or of another schema version
+    /// gives an empty store.
     public init(url: URL) {
         self.url = url
         if let data = try? Data(contentsOf: url) {
@@ -156,6 +160,7 @@ public final class CorrectionStore {
             ?? matching.max { $0.createdAt < $1.createdAt }
     }
 
+    /// Keep `correction`, replacing the one stored for the same display and mode, and write the file.
     public func save(_ correction: StoredCorrection) throws {
         corrections
             .removeAll {
@@ -165,6 +170,7 @@ public final class CorrectionStore {
         try write()
     }
 
+    /// Delete every correction stored for the display, whatever its mode, and write the file.
     public func remove(displayIdentity: String) throws {
         corrections.removeAll { $0.displayIdentity == displayIdentity }
         try write()

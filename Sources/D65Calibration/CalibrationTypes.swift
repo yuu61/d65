@@ -132,9 +132,13 @@ public enum CalibrationError: Error, Equatable {
     case restorationUnverified(UInt8)
 }
 
+/// The time source for a session and for the agent's waits, injected so tests don't wait for real.
 @MainActor
 public protocol CalibrationClock {
+    /// The current time. It stamps the record, each measurement request and each write.
     var now: Date { get }
+
+    /// Wait for `seconds`. The engine sleeps through each patch's settling and sampling this way.
     func sleep(seconds: Double) async throws
 }
 
@@ -151,33 +155,55 @@ public struct SystemCalibrationClock: CalibrationClock {
     }
 }
 
+/// The colour sensor as the engine uses it: one sampling window per patch, opened and closed by the engine.
 @MainActor
 public protocol CalibrationProbe {
+    /// The device's model and build, saved in the record.
     var identity: ProbeIdentity { get }
     /// Coordinate system supplied by this source; target selection never converts its XYZ.
     var observer: Observer { get }
+
+    /// Open the sampling window for `request`. Samples collected from now on belong to it.
     func start(_ request: MeasurementRequest) throws
+    /// Close the window for `request` and return its samples. Throws when the probe has gone or
+    /// `request` isn't the open window.
     func finish(_ request: MeasurementRequest) throws -> [TaggedMeasurement]
+    /// Abandon any open window and return what it had collected. The engine also calls this at the
+    /// end of every run, when no window is open.
     @discardableResult
     func stop() -> [TaggedMeasurement]
 }
 
+/// The full-screen colour the probe reads, on the display being measured.
 @MainActor
 public protocol PatchPresenter {
     /// Returns after the selected screen has presented the patch.
     func show(_ patch: CalibrationPatch) async throws
+    /// Take the patch off the screen. The engine calls this at the end of every run.
     func close()
 }
 
+/// The display a session measures and corrects: its transfer table, its DDC/CI controls and its mode.
 @MainActor
 public protocol CalibrationDisplay {
+    /// The display's identity, mode and monitor settings as selected, saved in the record.
     var context: DisplayContext { get }
     /// Capture the exact starting state. Subsequent gains are cumulative relative to this baseline.
     func begin() throws
+    /// Throws `CalibrationError.displayChanged` when the display has gone or is no longer in the
+    /// mode it was selected in. The engine checks before and after every measurement.
     func validate() throws
+    /// Write the baseline table scaled so that each channel's linear light changes by its gain,
+    /// given the display's `gamma`. This replaces any gains set before; it does not compound them.
     func setCumulativeGains(_ gains: RGBGains, gamma: Double) throws
+    /// Write the baseline table back. The engine calls this at the end of every run whose `begin`
+    /// succeeded.
     func restore() throws
+    /// Read one VCP control over DDC/CI. Throws `CalibrationError.controlUnavailable` when the
+    /// monitor doesn't answer.
     func readControl(_ code: UInt8) throws -> DDCValue
+    /// Write one VCP control over DDC/CI. The monitor keeps the value and `restore()` doesn't undo
+    /// it: the caller writes the original back.
     func writeControl(_ code: UInt8, value: UInt16) throws
 }
 

@@ -53,8 +53,10 @@ public struct MetricReport: Codable, Sendable, Equatable {
     public let best: Double
 }
 
+/// Where a finished session's record is stored.
 @MainActor
 public protocol ExperimentRecorder {
+    /// Store the record of one finished session. The engine reports a throw as `RecordSaveError`.
     func save(_ record: ExperimentRecord) throws
 }
 

@@ -77,18 +77,30 @@ final class NetworkProbe: CalibrationProbe {
     }
 }
 
+/// What `CalibrationService` reports to its client through `onEvent`, on the main actor.
 public enum SessionEvent {
+    /// The listener is up; a probe can connect.
     case listening
+    /// The listener couldn't start or has failed. The text says why, for the user.
     case listenerFailed(String)
+    /// A probe completed the handshake and now holds the connection.
     case probeConnected(ProbeIdentity)
+    /// The connected probe's connection closed. A run in progress is cancelled and still ends
+    /// with `finished`.
     case probeDisconnected
     /// A probe was refused; the reason has also been sent to the phone.
     case probeRejected(String)
+    /// The latest placement reading. It arrives when placement begins, with each preview sample or
+    /// alignment reading from the probe, and four times a second regardless.
     case placement(PlacementReading)
-    /// Space on the overlay, or Esc. The client decides what each means in its current step.
+    /// Space on the overlay. The client decides what it means in its current step.
     case startRequested
+    /// Esc on the overlay. The service has already cancelled the run or ended the placement.
     case cancelRequested
+    /// The engine's progress through a run.
     case progress(CalibrationProgress)
+    /// A run ended, whatever its outcome. The record says whether the display was restored;
+    /// `saveError` is set when the record couldn't be written.
     case finished(ExperimentRecord, saveError: String?)
     /// The run could not start (display gone, engine busy). Nothing was changed.
     case runFailed(String)
@@ -98,8 +110,12 @@ public enum SessionEvent {
 /// trip back to the phone; the engine only runs when the client asks, after placement.
 @MainActor
 public final class CalibrationService {
+    /// Receives every `SessionEvent`. Set it before `start()`.
     public var onEvent: ((SessionEvent) -> Void)?
+    /// Whether the patch window shows the run's progress along its bottom edge. Read when a run starts.
     public var showsProgressOnPatches = true
+    /// The probe that completed the handshake, nil when there is none. If it disconnects during a
+    /// run, it stays set until that run has ended.
     public private(set) var probeIdentity: ProbeIdentity?
 
     private let listener: any ProbeListener
@@ -118,14 +134,18 @@ public final class CalibrationService {
     private var alignment = DepthAlignmentFeedback()
     private var placementTimer: Timer?
 
+    /// True from `run` until the engine has finished, restoration included.
     public var isRunning: Bool {
         task != nil
     }
 
+    /// True from `beginPlacement` until placement ends, which a starting run also does.
     public var isPlacing: Bool {
         placementID != nil
     }
 
+    /// A host over one platform's listener, patch window and displays. Each session's record is
+    /// written to `recordDirectory` with `softwareRevision` in it. Nothing listens until `start()`.
     public init(listener: any ProbeListener, platform: HostPlatform, recordDirectory: URL, softwareRevision: String) {
         self.listener = listener
         self.platform = platform
@@ -152,6 +172,7 @@ public final class CalibrationService {
         }
     }
 
+    /// Start listening for a probe. `listening` or `listenerFailed` follows through `onEvent`.
     public func start() {
         listener.start(
             onReady: { [weak self] in self?.onEvent?(.listening) },
@@ -203,6 +224,9 @@ public final class CalibrationService {
         onEvent?(.placement(PlacementReading(state: .waiting)))
     }
 
+    /// Stop the placement preview and tell the probe it is over. `closeOverlay` takes the patch
+    /// window down unless a run is using it; `announceCancellation` also tells the phone that the
+    /// placement was cancelled and nothing was applied.
     public func endPlacement(closeOverlay: Bool = true, announceCancellation: Bool = false) {
         placementTimer?.invalidate()
         placementTimer = nil
@@ -224,6 +248,9 @@ public final class CalibrationService {
 
     // MARK: Runs
 
+    /// Start a run on `displayID` with the connected probe, ending any placement. It returns at
+    /// once: the result arrives as `finished`, or as `runFailed` when the run couldn't start (no
+    /// probe, a run in progress, the display gone, or depth alignment still active on the phone).
     public func run(configuration: CalibrationConfiguration, displayID: UInt32) {
         guard !alignment.blocksColourSampling else {
             onEvent?(.runFailed("Finish TrueDepth alignment on the iPhone before starting colour measurement."))
@@ -302,6 +329,8 @@ public final class CalibrationService {
         }
     }
 
+    /// Cancel the run in progress, if there is one. The engine restores the display and the run
+    /// still ends with `finished`, its outcome cancelled.
     public func cancelRun() {
         task?.cancel()
     }

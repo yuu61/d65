@@ -6,6 +6,8 @@ import Foundation
 /// One serialized workflow shared by CLI and app. Hardware/network/UI are injected boundaries.
 @MainActor
 public final class CalibrationEngine {
+    /// Where the current or latest run is in its lifecycle: `.idle` before the first run, `.finished`
+    /// after one has ended. The record's `stateHistory` keeps every step.
     public private(set) var state: CalibrationState = .idle
     /// Progress for presentation only; the record remains the source of truth.
     public var onProgress: ((CalibrationProgress) -> Void)?
@@ -91,6 +93,14 @@ public final class CalibrationEngine {
         abs(value.y / baseline.y - 1) <= 0.05 && xyDistance(value, baseline) <= 0.002
     }
 
+    /// Run one session in `configuration.mode` and return its record. However the run ends, the
+    /// engine first restores what it captured from the display, closes the presenter and saves the
+    /// record.
+    ///
+    /// Measurement and hardware failures and cancellation don't throw: they are the record's
+    /// `outcome` and `failure`, and a restoration that failed is in `restorationErrors`. It throws
+    /// `CalibrationError.busy` while another run is in progress, and `RecordSaveError`, which carries
+    /// the record, when `recorder` can't store it.
     public func run(
         configuration: CalibrationConfiguration,
         display: any CalibrationDisplay,
