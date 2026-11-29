@@ -69,7 +69,8 @@ public enum AgentSummary: Sendable, Equatable {
 /// The platform shell drives it: it calls `start()` once, `displaysReconfigured()` when the display
 /// configuration changes, `systemDidWake()` after sleep, and `pollMonitorSettings()` every
 /// `pollInterval` seconds.
-@MainActor @Observable
+@MainActor
+@Observable
 public final class CorrectionAgent {
     public struct HardwareControls: Sendable, Equatable {
         public var values: [MonitorAdjustment: DDCValue] = [:]
@@ -134,7 +135,7 @@ public final class CorrectionAgent {
         if rows.contains(where: { $0.stale != nil && $0.hold == .held }) {
             return .stale
         }
-        return rows.contains(where: { $0.hold == .held }) ? .holding : .idle
+        return rows.contains { $0.hold == .held } ? .holding : .idle
     }
 
     /// `holdsDisplays: false` reads the store and the monitors but never writes a gamma table
@@ -221,9 +222,10 @@ public final class CorrectionAgent {
             controlGeneration = UUID()
             hardwareControls = [:]
             for display in online where !rows.contains(where: { $0.display == display }) {
+                let builtin = display.isBuiltin ? ", built-in" : ""
                 log(.notice, .display, """
                 display online: \(display.name) [\(display.id)] \
-                \(display.width)×\(display.height) @ \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? ", built-in" : "")
+                \(display.width)×\(display.height) @ \(Int(display.refreshRate.rounded())) Hz\(builtin)
                 """)
             }
             for row in rows where !online.contains(row.display) {
@@ -413,7 +415,8 @@ public final class CorrectionAgent {
                 state.message = "Couldn’t verify \(control.title.lowercased()). Refresh to read the monitor."
 
             default:
-                state.message = "Couldn’t change \(control.title.lowercased()). Check that DDC/CI is enabled in the monitor’s menu."
+                state.message = "Couldn’t change \(control.title.lowercased()). "
+                    + "Check that DDC/CI is enabled in the monitor’s menu."
             }
         }
         guard

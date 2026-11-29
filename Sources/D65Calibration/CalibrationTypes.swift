@@ -148,7 +148,9 @@ public struct SystemCalibrationClock: CalibrationClock {
         Date()
     }
 
-    public init() {}
+    public init() {
+        // Stateless: it reads the system clock.
+    }
 
     public func sleep(seconds: Double) async throws {
         try await Task.sleep(for: .seconds(seconds))
@@ -188,6 +190,7 @@ public protocol PatchPresenter {
 public protocol CalibrationDisplay {
     /// The display's identity, mode and monitor settings as selected, saved in the record.
     var context: DisplayContext { get }
+
     /// Capture the exact starting state. Subsequent gains are cumulative relative to this baseline.
     func begin() throws
     /// Throws `CalibrationError.displayChanged` when the display has gone or is no longer in the

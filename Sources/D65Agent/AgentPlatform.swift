@@ -31,9 +31,13 @@ public protocol AgentLog: Sendable {
 }
 
 public struct SilentAgentLog: AgentLog {
-    public init() {}
+    public init() {
+        // Nothing to configure.
+    }
 
-    public func log(_: AgentLogLevel, _: AgentLogCategory, _: String) {}
+    public func log(_: AgentLogLevel, _: AgentLogCategory, _: String) {
+        // Silent: every message is dropped.
+    }
 }
 
 /// What the correction agent needs from the operating system. Each desktop runtime supplies one;

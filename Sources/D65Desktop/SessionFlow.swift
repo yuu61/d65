@@ -12,7 +12,8 @@ import Observation
 /// truth) and owns the hand-off with the correction agent, whose order matters for the display:
 /// a held correction is released before the engine captures the table, a result is previewed only
 /// when it can be kept, and a preview is dropped only after the engine has restored the display.
-@MainActor @Observable
+@MainActor
+@Observable
 public final class SessionFlow {
     public enum Step: Int, CaseIterable, Sendable {
         case prepare = 0

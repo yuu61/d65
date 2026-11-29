@@ -14,7 +14,10 @@ public final class CalibrationEngine {
 
     private var running = false
 
-    public init() {}
+    /// An idle engine. It holds no hardware: each run is given its display, probe and presenter.
+    public init() {
+        // Nothing to set up: every dependency arrives with `run`.
+    }
 
     /// CIEDE2000 white error at Y=1, the default metric. Sessions use their configured metric.
     public static func whiteError(_ white: XYZ) -> Double {

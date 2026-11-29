@@ -42,7 +42,8 @@ public extension DisplayStatus {
 
         default:
             let viewer = correction.viewerObserver.map { " for \($0.rawValue)" } ?? ""
-            return "Corrected\(viewer) · \(metric) \(StatusText.deltaE(correction.deltaE)) · \(StatusText.relative(correction.createdAt))"
+            let age = StatusText.relative(correction.createdAt)
+            return "Corrected\(viewer) · \(metric) \(StatusText.deltaE(correction.deltaE)) · \(age)"
         }
     }
 

@@ -68,7 +68,8 @@ public extension SessionFlow {
     var metricExplanation: String {
         metric == .ciede2000
             ? "Scores the white against D65 for the quality gate and the stopping rule. Review shows both metrics."
-            : "CAM16-UCS, viewed adapted to D65. The gate keeps its thresholds, which were chosen on CIEDE2000; Review shows both metrics."
+            : ("CAM16-UCS, viewed adapted to D65. The gate keeps its thresholds, which were chosen on CIEDE2000; "
+                + "Review shows both metrics.")
     }
 
     /// The selected display's imported primary spectra, by source and wavelength range, or that it
@@ -77,7 +78,8 @@ public extension SessionFlow {
         guard let spectra else {
             return "No primary spectra for this display"
         }
-        return "Primary spectra: \(spectra.source) · \(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound)) nm"
+        let range = "\(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound))"
+        return "Primary spectra: \(spectra.source) · \(range) nm"
     }
 
     /// Why the chosen white target can or can't be used; nil for the probe's own observer.
@@ -90,7 +92,8 @@ public extension SessionFlow {
         }
         guard let target = whiteTarget else {
             return (
-                "Import the display’s primary spectra (CSV of wavelength, red, green, blue from a spectroradiometer) to use this target.",
+                "Import the display’s primary spectra (CSV of wavelength, red, green, blue from a "
+                    + "spectroradiometer) to use this target.",
                 true,
             )
         }

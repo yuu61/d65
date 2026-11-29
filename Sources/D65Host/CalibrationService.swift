@@ -407,7 +407,14 @@ public final class CalibrationService {
     /// Tell the phone why before closing, so it never just sees a dropped connection.
     private func refuse(_ candidate: any ProbeConnection, code: LinkFailure, message: String) {
         onEvent?(.probeRejected(message))
-        candidate.start(onData: { _ in }, onClose: {})
+        candidate.start(
+            onData: { _ in
+                // A refused probe is not listened to.
+            },
+            onClose: {
+                // It never held the lease, so there is nothing to release.
+            },
+        )
         if let data = try? MessageFraming.encode(.failure(code: code.rawValue, message: message)) {
             candidate.send(data) { candidate.cancel() }
         } else {
@@ -467,7 +474,8 @@ public final class CalibrationService {
                 return
             }
             guard version == Link.protocolVersion else {
-                let text = "D65 Probe speaks protocol \(version); this Mac needs \(Link.protocolVersion). Rebuild the probe."
+                let text = "D65 Probe speaks protocol \(version); this Mac needs \(Link.protocolVersion). "
+                    + "Rebuild the probe."
                 onEvent?(.probeRejected(text))
                 if let data = try? MessageFraming.encode(.failure(
                     code: LinkFailure.incompatible.rawValue,
