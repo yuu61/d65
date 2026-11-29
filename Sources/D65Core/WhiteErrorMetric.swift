@@ -1,5 +1,3 @@
-import Foundation
-
 /// The colour-matching functions a set of XYZ values was computed with. Values from different
 /// observers must not be compared, so a measurement's observer travels with it.
 public enum Observer: String, Codable, Sendable, CaseIterable {

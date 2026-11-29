@@ -51,11 +51,6 @@ final class LinkClient {
         connection != nil
     }
 
-    /// True while the Mac is collecting samples, during placement or a patch.
-    var isSampling: Bool {
-        request != nil || placementID != nil
-    }
-
     func start() {
         wanted = true
         guard browser == nil else {

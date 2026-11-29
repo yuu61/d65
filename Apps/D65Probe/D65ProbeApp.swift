@@ -14,15 +14,6 @@ enum ProbeTheme {
                 alpha: 1,
             )
     })
-    static let success = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.42, green: 0.78, blue: 0.56, alpha: 1) : UIColor(
-                red: 0.17,
-                green: 0.48,
-                blue: 0.29,
-                alpha: 1,
-            )
-    })
     static let warn = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.89, green: 0.66, blue: 0.28, alpha: 1) : UIColor(

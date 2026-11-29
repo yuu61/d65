@@ -1,5 +1,3 @@
-import Foundation
-
 /// Row-major 3×3 matrix.
 public struct Matrix3x3: Equatable, Sendable {
     public static let identity = Self([1, 0, 0, 0, 1, 0, 0, 0, 1])

@@ -1,5 +1,3 @@
-import Foundation
-
 /// A requested blend is distinct from the effective gains consumed by all adapters.
 public struct CorrectionRequest: Codable, Hashable, Sendable {
     public var gains: RGBGains

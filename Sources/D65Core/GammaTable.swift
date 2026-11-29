@@ -1,3 +1,4 @@
+// swiftlint:disable:next unused_import - macOS finds pow without it; Windows does not
 import Foundation
 
 /// Helpers for per-channel gain applied to an existing display transfer table.

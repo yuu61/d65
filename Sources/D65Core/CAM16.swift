@@ -1,3 +1,4 @@
+// swiftlint:disable:next unused_import - macOS finds the C maths functions without it; Windows does not
 import Foundation
 
 /// CAM16 colour appearance model and its uniform colour space CAM16-UCS.

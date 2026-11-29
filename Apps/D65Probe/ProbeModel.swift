@@ -1,8 +1,8 @@
+import Combine
 import D65Core
 import D65Link
 import D65Measurement
 import D65ProbeSupport
-import SwiftUI
 import UIKit
 
 /// The probe's whole UI state. The phone is face-down while it works, so the states before and after

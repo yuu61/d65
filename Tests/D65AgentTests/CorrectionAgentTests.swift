@@ -71,10 +71,6 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         locked { $0.refreshes }
     }
 
-    var resets: Int {
-        locked { $0.resets }
-    }
-
     /// Tables the agent has asked for; a display it never held has none.
     var requestedTables: Int {
         locked { $0.tables.count }

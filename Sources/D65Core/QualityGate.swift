@@ -1,5 +1,3 @@
-import Foundation
-
 public enum CalibrationVerdict: String, Codable, Sendable {
     /// Display was already close enough; install identity gains.
     case confirmed = "confirmed"

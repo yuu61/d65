@@ -14,6 +14,7 @@ enum SensorRegistry {
     }
 }
 
+#if targetEnvironment(simulator)
 /// Simulator only: a white slightly cooler than D65 with noise, so the whole flow can be exercised.
 /// It is labelled as simulated everywhere it appears.
 @MainActor
@@ -37,6 +38,7 @@ final class SimulatedSensor: ProbeSensor {
         timer = nil
     }
 }
+#endif
 
 /// Public CoreMotion stillness, reported with every preview reading so the Mac can start on its own.
 final class StillnessMonitor: @unchecked Sendable {
