@@ -1,6 +1,5 @@
 #if os(Windows)
 import D65Agent
-import D65Desktop
 import D65Display
 import D65WindowsRuntime
 import Foundation
