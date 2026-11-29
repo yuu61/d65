@@ -26,11 +26,7 @@ let package = Package(
         .target(name: "D65Measurement", dependencies: ["D65Core"]),
         .target(name: "D65ProbeSupport", dependencies: ["D65Measurement"]),
         .target(name: "D65Link", dependencies: ["D65Core", "D65Measurement"]),
-        .target(
-            name: "D65Display",
-            dependencies: ["D65Core"],
-            linkerSettings: [.linkedFramework("IOKit", .when(platforms: [.macOS]))]
-        ),
+        .target(name: "D65Display", dependencies: ["D65Core"]),
         .target(name: "D65Calibration", dependencies: ["D65Core", "D65Measurement", "D65Display"]),
         // Keeps corrections after a session, the same on every desktop platform; each runtime
         // supplies its displays, transfer tables and DDC/CI.
@@ -42,7 +38,8 @@ let package = Package(
         // What a desktop GUI shares beyond the agent: the session flow and its hand-off with the agent.
         .target(name: "D65Desktop", dependencies: ["D65Agent", "D65Host", "D65Calibration", "D65Core", "D65Display"]),
         .target(name: "D65MacRuntime", dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
-                swiftSettings: [.swiftLanguageMode(.v5)]),
+                swiftSettings: [.swiftLanguageMode(.v5)],
+                linkerSettings: [.linkedFramework("IOKit", .when(platforms: [.macOS]))]),
         .target(
             name: "D65WindowsRuntime",
             dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],

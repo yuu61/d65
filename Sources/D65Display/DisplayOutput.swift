@@ -10,6 +10,13 @@ public protocol DisplayOutput: Sendable {
     func reset() throws
 }
 
+/// A platform transfer-table call that failed, with the platform's error code. Any failed write may
+/// have changed the display partly, so the engine treats it as an output failure and restores.
+public enum DisplayOutputError: Error, Equatable {
+    case readFailed(Int32)
+    case writeFailed(Int32)
+}
+
 /// The output mode a calibration belongs to.
 ///
 /// Apple keys its stored calibration on attributes of the Apple TV output mode
