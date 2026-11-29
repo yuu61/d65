@@ -29,53 +29,60 @@ final class TrueDepthAlignmentAssist {
         safety.begin()
         publish(.init(status: .starting, message: "Starting optional TrueDepth alignment…"))
         Task { [self] in
-            let allowed: Bool = switch AVCaptureDevice.authorizationStatus(for: .video) {
-            case .authorized:
-                true
-
-            case .notDetermined:
-                await AVCaptureDevice.requestAccess(for: .video)
-
-            default:
-                false
-            }
-            guard requested, generation == token else {
-                return
-            }
-            guard allowed else {
-                stop(
-                    finalStatus: .unavailable,
-                    message: "Camera access is unavailable. Placement still works with the outline.",
-                )
-                return
-            }
-            capture.start { [weak self] reading in
-                Task { @MainActor in
-                    guard let self, self.requested, self.generation == token else {
-                        return
-                    }
-                    if reading.status == .unavailable {
-                        self.stop(finalStatus: .unavailable, message: reading.message)
-                    } else {
-                        self.publish(reading)
-                        if let distance = reading.distanceMeters, distance <= 0.20 {
-                            let message = "Depth camera off. Finish placement against the outline by contact."
-                            self.stop(finalStatus: .finished, message: message)
-                        }
-                    }
-                }
-            }
-            timeout = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                let message = "Depth assist timed out. Use the outline or retry before contact."
-                self?.stop(finalStatus: .finished, message: message)
-            }
+            await authorizeAndStartCapture(token: token)
         }
     }
 
     /// The ordinary stop: the camera goes off and the reading ends as finished.
     func stop() {
         stop(finalStatus: .finished, message: "Depth camera off. Use the outline and hold still for measurement.")
+    }
+
+    /// The rest of `start()`, in its task: asks for camera access if it hasn't been decided; then, if
+    /// this request is still the current one, starts the capture and the 15-second timeout, or stops
+    /// when access is refused.
+    private func authorizeAndStartCapture(token: UUID) async {
+        let allowed: Bool = switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            true
+
+        case .notDetermined:
+            await AVCaptureDevice.requestAccess(for: .video)
+
+        default:
+            false
+        }
+        guard requested, generation == token else {
+            return
+        }
+        guard allowed else {
+            stop(
+                finalStatus: .unavailable,
+                message: "Camera access is unavailable. Placement still works with the outline.",
+            )
+            return
+        }
+        capture.start { [weak self] reading in
+            Task { @MainActor in
+                guard let self, self.requested, self.generation == token else {
+                    return
+                }
+                if reading.status == .unavailable {
+                    self.stop(finalStatus: .unavailable, message: reading.message)
+                } else {
+                    self.publish(reading)
+                    if let distance = reading.distanceMeters, distance <= 0.20 {
+                        let message = "Depth camera off. Finish placement against the outline by contact."
+                        self.stop(finalStatus: .finished, message: message)
+                    }
+                }
+            }
+        }
+        timeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            let message = "Depth assist timed out. Use the outline or retry before contact."
+            self?.stop(finalStatus: .finished, message: message)
+        }
     }
 
     /// Shutdown completion, not a UI state change, releases the colour-sampling gate.
