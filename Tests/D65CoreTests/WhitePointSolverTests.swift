@@ -49,7 +49,8 @@ final class WhitePointSolverTests: XCTestCase {
         XCTAssertEqual(effective.r, 0.9, accuracy: 1e-12)
         // Effective gains serialize without a pending alpha, and output consumes them directly.
         let data = try JSONEncoder().encode(effective)
-        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("alpha"))
+        let json = try XCTUnwrap(String(bytes: data, encoding: .utf8))
+        XCTAssertFalse(json.contains("alpha"))
         let decoded = try JSONDecoder().decode(RGBGains.self, from: data)
         XCTAssertEqual(decoded, effective)
     }

@@ -28,7 +28,7 @@ private struct FailedTransport: DDCTransport {
 
 final class MonitorAdjustmentTests: XCTestCase {
     func testUsesHardwareRangeAndClampsWrite() throws {
-        let monitor = FakeMonitor(values: [0x10: (100, 255)])
+        let monitor = FakeMonitor(values: [0x10: (100, 255)], capabilities: "")
         let ddc = endpoint(monitor)
         XCTAssertEqual(MonitorAdjustment.brightness.read(from: ddc)?.maximum, 255)
         let result = try MonitorAdjustment.brightness.set(500, maximum: 255, on: ddc)
@@ -37,14 +37,14 @@ final class MonitorAdjustmentTests: XCTestCase {
     }
 
     func testUnsupportedAndInvalidRangesAreNotExposed() {
-        let ddc = endpoint(FakeMonitor(values: [0x10: (0, 0), 0x12: (101, 100)]))
+        let ddc = endpoint(FakeMonitor(values: [0x10: (0, 0), 0x12: (101, 100)], capabilities: ""))
         XCTAssertNil(MonitorAdjustment.brightness.read(from: ddc))
         XCTAssertNil(MonitorAdjustment.contrast.read(from: ddc))
         XCTAssertNil(MonitorAdjustment.volume.read(from: ddc))
     }
 
     func testZeroVolumeIsValidAndOtherControlsStayUnchanged() throws {
-        let monitor = FakeMonitor(values: [0x62: (25, 64), 0x10: (40, 100), 0x12: (50, 100)])
+        let monitor = FakeMonitor(values: [0x62: (25, 64), 0x10: (40, 100), 0x12: (50, 100)], capabilities: "")
         let result = try MonitorAdjustment.volume.set(0, maximum: 64, on: endpoint(monitor))
         XCTAssertEqual(result.current, 0)
         XCTAssertEqual(monitor.value(0x10), 40)
@@ -52,7 +52,7 @@ final class MonitorAdjustmentTests: XCTestCase {
     }
 
     func testAcknowledgedButIgnoredWriteIsReportedWithActualValue() {
-        let monitor = FakeMonitor(values: [0x12: (50, 100)])
+        let monitor = FakeMonitor(values: [0x12: (50, 100)], capabilities: "")
         let ddc = endpoint(IgnoringWrites(monitor: monitor))
         XCTAssertThrowsError(try MonitorAdjustment.contrast.set(75, maximum: 100, on: ddc)) { error in
             guard case let AdjustmentError.notAccepted(actual) = error else {
@@ -75,7 +75,7 @@ final class MonitorAdjustmentTests: XCTestCase {
         XCTAssertThrowsError(try MonitorAdjustment.brightness.set(
             75,
             maximum: 100,
-            on: endpoint(FakeMonitor()),
+            on: endpoint(FakeMonitor(values: [:], capabilities: "")),
         )) { error in
             guard case AdjustmentError.unverified = error else {
                 return XCTFail("\(error)")

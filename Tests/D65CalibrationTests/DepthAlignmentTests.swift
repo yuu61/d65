@@ -29,9 +29,14 @@ final class DepthAlignmentTests: XCTestCase {
     func testPixelCoordinatesAndIntrinsicsMustScaleTogether() throws {
         let pixels = plane(tiltDegrees: 15)
         let half = pixels.map { DepthPixel(x: $0.x / 2, y: $0.y / 2, meters: $0.meters) }
-        let k = DepthCameraIntrinsics(focalLengthX: 300, focalLengthY: 300, principalPointX: 160, principalPointY: 120)
+        let halfIntrinsics = DepthCameraIntrinsics(
+            focalLengthX: 300,
+            focalLengthY: 300,
+            principalPointX: 160,
+            principalPointY: 120,
+        )
         let original = DepthAlignmentEstimator.estimate(pixels, intrinsics: intrinsics)
-        let scaled = DepthAlignmentEstimator.estimate(half, intrinsics: k)
+        let scaled = DepthAlignmentEstimator.estimate(half, intrinsics: halfIntrinsics)
         XCTAssertEqual(try XCTUnwrap(original.distanceMeters), try XCTUnwrap(scaled.distanceMeters), accuracy: 1e-12)
         XCTAssertEqual(try XCTUnwrap(original.tiltDegrees), try XCTUnwrap(scaled.tiltDegrees), accuracy: 1e-10)
     }
@@ -52,13 +57,15 @@ final class DepthAlignmentTests: XCTestCase {
 
     func testHolesNonPlanarAndDegenerateSurfacesAreRejected() {
         let pixels = plane()
-        let holes = pixels.enumerated().map { i, p in DepthPixel(x: p.x, y: p.y, meters: i % 4 == 0 ? p.meters : .nan) }
+        let holes = pixels.enumerated().map { index, pixel in
+            DepthPixel(x: pixel.x, y: pixel.y, meters: index.isMultiple(of: 4) ? pixel.meters : .nan)
+        }
         XCTAssertEqual(DepthAlignmentEstimator.estimate(holes, intrinsics: intrinsics).status, .noReliableDepth)
-        let uneven = pixels.enumerated().map { i, p in
+        let uneven = pixels.enumerated().map { index, pixel in
             DepthPixel(
-                x: p.x,
-                y: p.y,
-                meters: p.meters + (i % 2 == 0 ? 0.02 : -0.02),
+                x: pixel.x,
+                y: pixel.y,
+                meters: pixel.meters + (index.isMultiple(of: 2) ? 0.02 : -0.02),
             )
         }
         XCTAssertEqual(DepthAlignmentEstimator.estimate(uneven, intrinsics: intrinsics).status, .noReliableDepth)

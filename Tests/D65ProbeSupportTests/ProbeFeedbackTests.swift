@@ -137,20 +137,20 @@ final class ProbeFeedbackTests: XCTestCase {
         XCTAssertNil(policy.alignment(tilted, at: 1))
         XCTAssertNil(policy.alignment(tilted, at: 1.5))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(tilted, at: 1.61)).cue, .surfaceFound)
-        for i in 0 ..< 20 {
-            XCTAssertNil(policy.alignment(tilted, at: 2 + Double(i) * 0.2))
+        for frame in 0 ..< 20 {
+            XCTAssertNil(policy.alignment(tilted, at: 2 + Double(frame) * 0.2))
         }
         let level = DepthAlignmentReading(status: .estimate, message: "Surface", distanceMeters: 0.5, tiltDegrees: 2)
         XCTAssertNil(policy.alignment(level, at: 7))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(level, at: 7.61)).cue, .surfaceLevel)
-        for i in 0 ..< 20 {
+        for frame in 0 ..< 20 {
             let jitter = DepthAlignmentReading(
                 status: .estimate,
                 message: "Surface",
                 distanceMeters: 0.5,
-                tiltDegrees: i % 2 == 0 ? 2.9 : 3.2,
+                tiltDegrees: frame.isMultiple(of: 2) ? 2.9 : 3.2,
             )
-            XCTAssertNil(policy.alignment(jitter, at: 8 + Double(i) * 0.2))
+            XCTAssertNil(policy.alignment(jitter, at: 8 + Double(frame) * 0.2))
         }
         let near = DepthAlignmentReading(status: .estimate, message: "Surface", distanceMeters: 0.28, tiltDegrees: 2)
         XCTAssertNil(policy.alignment(near, at: 13))
@@ -165,8 +165,8 @@ final class ProbeFeedbackTests: XCTestCase {
         XCTAssertNil(policy.alignment(missing, at: 1))
         XCTAssertNil(policy.alignment(missing, at: 1.8))
         XCTAssertEqual(try XCTUnwrap(policy.alignment(missing, at: 2.1)).cue, .alignmentUnavailable)
-        for i in 0 ..< 30 {
-            XCTAssertNil(policy.alignment(missing, at: 3 + Double(i) * 0.2))
+        for frame in 0 ..< 30 {
+            XCTAssertNil(policy.alignment(missing, at: 3 + Double(frame) * 0.2))
         }
         let contact = DepthAlignmentReading(
             status: .estimate,
