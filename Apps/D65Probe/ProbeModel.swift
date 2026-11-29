@@ -28,7 +28,7 @@ final class ProbeModel: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: "probeGuideSeen") }
     }
 
-    @Published private(set) var phase: Phase = .searching
+    @Published var phase: Phase = .searching
     @Published private(set) var sensorName = "No sensor"
     @Published private(set) var isSimulated = false
     @Published private(set) var lastReading: Double?
@@ -65,11 +65,12 @@ final class ProbeModel: ObservableObject {
     private var demoSession = true
     #endif
 
-    private let link = LinkClient()
+    let link = LinkClient()
+    let alignment = TrueDepthAlignmentAssist()
+    let haptics: ProbeHaptics
+
     private let stillness = StillnessMonitor()
-    private let alignment = TrueDepthAlignmentAssist()
     private var sensor: ProbeSensor?
-    private let haptics: ProbeHaptics
 
     /// Seconds per guide page when the guide pages itself; only the Debug demo sets it.
     var autoAdvance: Double? {
@@ -80,7 +81,7 @@ final class ProbeModel: ObservableObject {
         #endif
     }
 
-    private var isTerminal: Bool {
+    var isTerminal: Bool {
         switch phase {
         case .refused, .noSensor:
             true
@@ -295,87 +296,5 @@ final class ProbeModel: ObservableObject {
     func dismissResult() {
         haptics.play(.selection)
         phase = link.isConnected ? .ready : .searching
-    }
-
-    private func handle(_ event: LinkEvent) {
-        switch event {
-        case .searching:
-            if !isTerminal {
-                phase = .searching
-            }
-
-        case let .browseFailed(text):
-            if phase != .localNetworkOff(text) {
-                haptics.play(.refused)
-            }
-            phase = .localNetworkOff(text)
-
-        case .connected:
-            phase = .ready
-            haptics.connectionOpened()
-
-        case .disconnected:
-            alignment.stop()
-            haptics.connectionClosed()
-            phase = .searching
-
-        case .placementStarted:
-            phase = .placing
-            haptics.placementStarted()
-            if let alignmentReading {
-                link.sendAlignment(alignmentReading)
-            }
-
-        case .placementEnded:
-            alignment.stop()
-            if phase == .placing {
-                phase = .ready
-            }
-
-        case let .measuring(name, fraction):
-            alignment.stop()
-            haptics.progress(name)
-            phase = .measuring(phase: name, fraction: fraction)
-
-        case let .sampleWindowOpened(request):
-            haptics.windowOpened(request)
-
-        case let .sampleWindowClosed(request):
-            haptics.windowClosed(request)
-
-        case let .result(verdict, before, after):
-            phase = .result(verdict: verdict, before: before, after: after)
-            haptics.completed(verdict == .rejected ? .rejected : (verdict == .confirmed ? .confirmed : .success))
-
-        case .sessionEnded:
-            haptics.sessionEnded()
-            alignment.stop()
-            if case .measuring = phase {
-                phase = .ready
-            }
-            if phase == .placing {
-                phase = .ready
-            }
-
-        case let .failure(code, message):
-            alignment.stop()
-            switch LinkFailure(rawValue: code) {
-            case .cancelled:
-                phase = .cancelled
-                haptics.completed(.cancelled)
-
-            case .measurementComplete:
-                phase = .measurementComplete
-                haptics.completed(.measurementComplete)
-
-            case .busy, .incompatible:
-                phase = .refused(message)
-                haptics.completed(.refused)
-
-            default:
-                phase = .failed(message)
-                haptics.completed(.failure)
-            }
-        }
     }
 }
