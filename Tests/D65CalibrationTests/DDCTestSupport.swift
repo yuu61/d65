@@ -55,53 +55,7 @@ final class FakeMonitor: DDCTransport, @unchecked Sendable {
     }
 
     func write(_ packet: [UInt8]) -> Bool {
-        lock.withLock {
-            writeTimes.append(clock?.now ?? 0)
-            lastWriter = Thread.current
-            reply = nil
-            guard packet.count >= 3, Int(packet[0] & 0x7F) == packet.count - 2 else {
-                return false
-            }
-            let body = Array(packet.dropLast())
-            let opcode = packet[1]
-            let seed: UInt8 = opcode == 0x01 ? 0x6E : opcode == 0xF3 ? capabilitiesSeed : 0x6E ^ 0x51
-            guard body.reduce(seed, ^) == packet.last else {
-                return true
-            } // acked on the bus, ignored by the monitor
-            switch opcode {
-            case 0x01:
-                let code = packet[2]
-                if let value = values[code] {
-                    reply = Self.frame([
-                        0x02,
-                        0x00,
-                        code,
-                        0x00,
-                        UInt8(value.maximum >> 8),
-                        UInt8(value.maximum & 255),
-                        UInt8(value.current >> 8),
-                        UInt8(value.current & 255),
-                    ])
-                } else {
-                    reply = Self.frame([0x02, 0x01, code, 0, 0, 0, 0, 0])
-                }
-
-            case 0x03:
-                let code = packet[2], value = UInt16(packet[3]) << 8 | UInt16(packet[4])
-                values[code]?.current = value
-
-            case 0xF3:
-                capabilityRequests += 1
-                let offset = Int(UInt16(packet[2]) << 8 | UInt16(packet[3]))
-                let chunk = Array(capabilities.dropFirst(offset).prefix(32))
-                let reported = UInt16(offset) &+ capabilitiesOffsetSkew
-                reply = Self.frame([0xE3, UInt8(reported >> 8), UInt8(reported & 255)] + chunk)
-
-            default:
-                break
-            }
-            return true
-        }
+        lock.withLock { receive(packet) }
     }
 
     func read(count: Int) -> [UInt8]? {
@@ -119,5 +73,55 @@ final class FakeMonitor: DDCTransport, @unchecked Sendable {
             } // garbage on the bus
             return Array((reply + [UInt8](repeating: 0, count: max(0, count - reply.count))).prefix(count))
         }
+    }
+
+    /// The monitor's side of a write: checks the packet, applies it and prepares the reply the next
+    /// read returns. The caller holds `lock`.
+    private func receive(_ packet: [UInt8]) -> Bool {
+        writeTimes.append(clock?.now ?? 0)
+        lastWriter = Thread.current
+        reply = nil
+        guard packet.count >= 3, Int(packet[0] & 0x7F) == packet.count - 2 else {
+            return false
+        }
+        let body = Array(packet.dropLast())
+        let opcode = packet[1]
+        let seed: UInt8 = opcode == 0x01 ? 0x6E : opcode == 0xF3 ? capabilitiesSeed : 0x6E ^ 0x51
+        guard body.reduce(seed, ^) == packet.last else {
+            return true
+        } // acked on the bus, ignored by the monitor
+        switch opcode {
+        case 0x01:
+            let code = packet[2]
+            if let value = values[code] {
+                reply = Self.frame([
+                    0x02,
+                    0x00,
+                    code,
+                    0x00,
+                    UInt8(value.maximum >> 8),
+                    UInt8(value.maximum & 255),
+                    UInt8(value.current >> 8),
+                    UInt8(value.current & 255),
+                ])
+            } else {
+                reply = Self.frame([0x02, 0x01, code, 0, 0, 0, 0, 0])
+            }
+
+        case 0x03:
+            let code = packet[2], value = UInt16(packet[3]) << 8 | UInt16(packet[4])
+            values[code]?.current = value
+
+        case 0xF3:
+            capabilityRequests += 1
+            let offset = Int(UInt16(packet[2]) << 8 | UInt16(packet[3]))
+            let chunk = Array(capabilities.dropFirst(offset).prefix(32))
+            let reported = UInt16(offset) &+ capabilitiesOffsetSkew
+            reply = Self.frame([0xE3, UInt8(reported >> 8), UInt8(reported & 255)] + chunk)
+
+        default:
+            break
+        }
+        return true
     }
 }
