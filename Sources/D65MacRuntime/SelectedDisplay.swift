@@ -66,19 +66,8 @@ import Foundation
     }
 }
 
-/// Every online display with what the UI needs to choose and label it.
-public struct DisplayInfo: Identifiable, Hashable, Sendable {
-    public let id: UInt32
-    public let identity: String
-    public let name: String
-    public let isBuiltin: Bool
-    public let width: Int
-    public let height: Int
-    public let refreshRate: Double
-    public var modeSignature: String { StoredCorrection.modeSignature(width: width, height: height, refreshRate: refreshRate) }
-}
-
 @MainActor public enum DisplayDirectory {
+    /// Every online display with what the UI needs to choose and label it.
     public static func online() -> [DisplayInfo] {
         NSScreen.screens.compactMap { screen in
             guard let id = screen.displayID, let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
@@ -88,10 +77,7 @@ public struct DisplayInfo: Identifiable, Hashable, Sendable {
                 refreshRate: mode?.refreshRate ?? 0)
         }
     }
-    /// The display D65 is for: the first external one, whatever the main display is.
-    public static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? {
-        displays.first { !$0.isBuiltin } ?? displays.first
-    }
+    public static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? { DisplayInfo.preferred(in: displays) }
     /// Guarded settings that could be read, for display. Empty when DDC is unavailable for this display.
     public nonisolated static func monitorSettings(displayID: UInt32) -> [String: UInt16] {
         guard case .values(let values) = monitorReading(displayID: displayID) else { return [:] }
