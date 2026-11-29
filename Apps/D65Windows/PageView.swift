@@ -1,0 +1,414 @@
+#if os(Windows)
+import D65WindowsRuntime
+import Foundation
+import WinSDK
+
+/// Rows of Win32 controls in a parent window, described as a `Page` and shown again whenever the
+/// state behind them changes. While the page keeps its shape (the same kinds of rows and the same
+/// buttons) the controls are updated in place, so focus and a dragged slider survive; otherwise they
+/// are built again. All text is in STATIC controls, so Narrator reads it.
+@MainActor final class PageView {
+    enum Tone: Equatable { case primary, secondary, warning, strong }
+
+    enum Row: Equatable {
+        case text(String, Tone)
+        case heading(String)
+        case picker(id: Int32, label: String, items: [String], selected: Int?)
+        case check(id: Int32, title: String, checked: Bool, enabled: Bool)
+        case progress(Double)
+        case link(id: Int32, title: String)
+        case slider(id: Int32, label: String, maximum: Int, position: Int, enabled: Bool)
+    }
+
+    struct Button: Equatable {
+        let id: Int32
+        let title: String
+        var isDefault = false
+        var enabled = true
+    }
+
+    struct Page: Equatable {
+        var rows: [Row]
+        var buttons: [Button]
+        var hint = ""
+    }
+
+    /// Buttons along the bottom edge of the parent (a window), or right after the rows (a flyout).
+    enum ButtonPlacement { case bottom, afterRows }
+
+    private let parent: HWND
+    private let placement: ButtonPlacement
+    private(set) var page: Page?
+    private var controls: [Slot: HWND] = [:]
+    private var tones: [UInt: Tone] = [:]
+    private(set) var dpi: UINT
+    private var bodyFont: HFONT?
+    private var strongFont: HFONT?
+    private var headingFont: HFONT?
+
+    private enum Slot: Hashable { case row(Int), label(Int), value(Int), button(Int32), hint }
+
+    init(parent: HWND, placement: ButtonPlacement) {
+        self.parent = parent
+        self.placement = placement
+        dpi = GetDpiForWindow(parent)
+        var common = INITCOMMONCONTROLSEX(dwSize: DWORD(MemoryLayout<INITCOMMONCONTROLSEX>.size),
+                                          dwICC: DWORD(ICC_STANDARD_CLASSES | ICC_PROGRESS_CLASS | ICC_BAR_CLASSES))
+        InitCommonControlsEx(&common)
+        makeFonts()
+    }
+
+    func scale(_ value: Int32) -> Int32 { MulDiv(value, Int32(dpi), 96) }
+
+    /// Show `page`. Returns whether the controls were built again (the owner may move focus) and
+    /// the height the rows and buttons take, for a parent that sizes itself to its content.
+    @discardableResult func show(_ page: Page) -> (rebuilt: Bool, height: Int32) {
+        let rebuild = self.page.map { !Self.sameShape($0, page) } ?? true
+        if rebuild { build(page) } else if page != self.page { update(page) }
+        self.page = page
+        let height = layout(page)
+        if rebuild, let id = page.buttons.first(where: { $0.isDefault && $0.enabled })?.id,
+           let button = controls[.button(id)] {
+            SetFocus(button)
+        }
+        return (rebuild, height)
+    }
+
+    func dpiChanged(to dpi: UINT) {
+        self.dpi = dpi
+        makeFonts()
+        if let page {
+            self.page = nil
+            show(page)
+        }
+    }
+
+    func destroy() {
+        for control in controls.values { DestroyWindow(control) }
+        controls = [:]
+        for font in [bodyFont, strongFont, headingFont] { if let font { DeleteObject(font) } }
+    }
+
+    /// The control showing the row or button with `id`.
+    func control(_ id: Int32) -> HWND? {
+        if let button = controls[.button(id)] { return button }
+        guard let index = page?.rows.firstIndex(where: { Self.id(of: $0) == id }) else { return nil }
+        return controls[.row(index)]
+    }
+
+    /// The row id of a control, for WM_COMMAND and WM_HSCROLL.
+    func id(of control: HWND) -> Int32? {
+        guard let slot = controls.first(where: { $0.value == control })?.key else { return nil }
+        switch slot {
+        case .row(let index): return page.flatMap { Self.id(of: $0.rows[index]) }
+        case .button(let id): return id
+        default: return nil
+        }
+    }
+
+    /// WM_CTLCOLORSTATIC: each text in its tone, on the window colour.
+    func colour(_ wParam: WPARAM, _ lParam: LPARAM) -> LRESULT? {
+        guard let dc = HDC(bitPattern: Int(bitPattern: UInt(wParam))) else { return nil }
+        let tone = tones[UInt(bitPattern: Int(lParam))] ?? .primary
+        SetTextColor(dc, Self.colour(tone))
+        SetBkColor(dc, GetSysColor(Int32(COLOR_WINDOW)))
+        return LRESULT(Int(bitPattern: GetSysColorBrush(Int32(COLOR_WINDOW))))
+    }
+
+    /// A slider moved: show its value as it goes. Returns the slider's id and position, and whether
+    /// the move has ended (mouse released or a key step), which is when a value should be applied.
+    func sliderMoved(_ wParam: WPARAM, _ lParam: LPARAM) -> (id: Int32, position: Int, ended: Bool)? {
+        guard let slider = HWND(bitPattern: Int(lParam)), let id = id(of: slider),
+              let index = page?.rows.firstIndex(where: { Self.id(of: $0) == id }) else { return nil }
+        let position = Int(SendMessageW(slider, UINT(TBM_GETPOS), 0, 0))
+        if let value = controls[.value(index)] { setText(value, "\(position)") }
+        let code = Int32(wParam & 0xFFFF)
+        return (id, position, code == Int32(TB_ENDTRACK))
+    }
+
+    // MARK: Building
+
+    private static func id(of row: Row) -> Int32? {
+        switch row {
+        case .picker(let id, _, _, _), .check(let id, _, _, _), .link(let id, _), .slider(let id, _, _, _, _): id
+        case .text, .heading, .progress: nil
+        }
+    }
+
+    private static func sameShape(_ a: Page, _ b: Page) -> Bool {
+        guard a.rows.count == b.rows.count, a.buttons.map(\.id) == b.buttons.map(\.id) else { return false }
+        return zip(a.rows, b.rows).allSatisfy { kind($0) == kind($1) }
+    }
+
+    private static func kind(_ row: Row) -> String {
+        switch row {
+        case .text(_, let tone): tone == .strong ? "strong" : "text"
+        case .heading: "heading"
+        case .picker(let id, _, _, _): "picker \(id)"
+        case .check(let id, _, _, _): "check \(id)"
+        case .progress: "progress"
+        case .link(let id, _): "link \(id)"
+        case .slider(let id, _, let maximum, _, _): "slider \(id) \(maximum)"
+        }
+    }
+
+    private func build(_ page: Page) {
+        for control in controls.values { DestroyWindow(control) }
+        controls = [:]
+        tones = [:]
+        for (index, row) in page.rows.enumerated() {
+            switch row {
+            case .text(let text, let tone):
+                controls[.row(index)] = child("STATIC", text, style: 0x80 /* SS_NOPREFIX */, tone: tone,
+                                              font: tone == .strong ? strongFont : bodyFont)
+            case .heading(let text):
+                controls[.row(index)] = child("STATIC", text, style: 0x80, font: headingFont)
+            case .picker(let id, let label, let items, let selected):
+                controls[.label(index)] = child("STATIC", label, style: 0x80, tone: .secondary)
+                // CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP; the height is the dropped list's.
+                let combo = child("COMBOBOX", nil, style: 0x0003 | 0x0020_0000 | 0x0001_0000, id: id, height: 240)
+                fill(combo, items, selected: selected)
+                controls[.row(index)] = combo
+            case .check(let id, let title, let checked, let enabled):
+                // BS_AUTOCHECKBOX | WS_TABSTOP
+                let box = child("BUTTON", title, style: 0x0003 | 0x0001_0000, id: id)
+                SendMessageW(box, UINT(BM_SETCHECK), WPARAM(checked ? 1 : 0), 0)
+                EnableWindow(box, enabled)
+                controls[.row(index)] = box
+            case .progress(let fraction):
+                let bar = child(PROGRESS_CLASSW, nil, style: 0)
+                SendMessageW(bar, UINT(PBM_SETRANGE32), 0, 1000)
+                SendMessageW(bar, UINT(PBM_SETPOS), Self.permille(fraction), 0)
+                controls[.row(index)] = bar
+            case .link(let id, let title):
+                controls[.row(index)] = child("BUTTON", title, style: 0x0001_0000, id: id)
+            case .slider(let id, let label, let maximum, let position, let enabled):
+                controls[.label(index)] = child("STATIC", label, style: 0x80, tone: .secondary)
+                // TBS_NOTICKS | WS_TABSTOP
+                let slider = child(TRACKBAR_CLASSW, nil, style: 0x0010 | 0x0001_0000, id: id)
+                SendMessageW(slider, UINT(TBM_SETRANGEMIN), 0, 0)
+                SendMessageW(slider, UINT(TBM_SETRANGEMAX), 1, LPARAM(maximum))
+                SendMessageW(slider, UINT(TBM_SETPAGESIZE), 0, LPARAM(max(1, maximum / 10)))
+                SendMessageW(slider, UINT(TBM_SETPOS), 1, LPARAM(position))
+                EnableWindow(slider, enabled)
+                controls[.row(index)] = slider
+                controls[.value(index)] = child("STATIC", "\(position)", style: 0x80 | 0x2 /* SS_RIGHT */, tone: .secondary)
+            }
+        }
+        for button in page.buttons {
+            // BS_DEFPUSHBUTTON or BS_PUSHBUTTON, WS_TABSTOP
+            let style: DWORD = (button.isDefault ? 0x0001 : 0x0000) | 0x0001_0000
+            let made = child("BUTTON", button.title, style: style, id: button.id)
+            EnableWindow(made, button.enabled)
+            controls[.button(button.id)] = made
+        }
+        controls[.hint] = child("STATIC", page.hint, style: 0x80, tone: .secondary)
+    }
+
+    private func update(_ page: Page) {
+        for (index, row) in page.rows.enumerated() {
+            guard let control = controls[.row(index)] else { continue }
+            let old = self.page?.rows[index]
+            switch row {
+            case .text(let text, let tone):
+                setText(control, text)
+                if tones[UInt(bitPattern: control)] != tone {
+                    tones[UInt(bitPattern: control)] = tone
+                    InvalidateRect(control, nil, true)
+                }
+            case .heading(let text):
+                setText(control, text)
+            case .picker(_, let label, let items, let selected):
+                if let labelControl = controls[.label(index)] { setText(labelControl, label) }
+                if case .picker(_, _, let oldItems, _)? = old, oldItems == items {
+                    SendMessageW(control, UINT(CB_SETCURSEL), WPARAM(bitPattern: Int64(selected ?? -1)), 0)
+                } else {
+                    fill(control, items, selected: selected)
+                }
+            case .check(_, let title, let checked, let enabled):
+                setText(control, title)
+                SendMessageW(control, UINT(BM_SETCHECK), WPARAM(checked ? 1 : 0), 0)
+                EnableWindow(control, enabled)
+            case .progress(let fraction):
+                SendMessageW(control, UINT(PBM_SETPOS), Self.permille(fraction), 0)
+            case .link(_, let title):
+                setText(control, title)
+            case .slider(_, let label, _, let position, let enabled):
+                if let labelControl = controls[.label(index)] { setText(labelControl, label) }
+                // Only a changed model value moves the thumb, so a drag in progress isn't undone.
+                if case .slider(_, _, _, let oldPosition, _)? = old, oldPosition != position {
+                    SendMessageW(control, UINT(TBM_SETPOS), 1, LPARAM(position))
+                    if let value = controls[.value(index)] { setText(value, "\(position)") }
+                }
+                EnableWindow(control, enabled)
+            }
+        }
+        for button in page.buttons {
+            guard let control = controls[.button(button.id)] else { continue }
+            setText(control, button.title)
+            EnableWindow(control, button.enabled)
+        }
+        if let hint = controls[.hint] { setText(hint, page.hint) }
+    }
+
+    /// Stack the rows top-down; buttons along the bottom right (or after the rows), the hint at the left.
+    private func layout(_ page: Page) -> Int32 {
+        var client = RECT()
+        GetClientRect(parent, &client)
+        let margin = scale(placement == .bottom ? 22 : 16), gap = scale(placement == .bottom ? 9 : 6)
+        let width = client.right - 2 * margin
+        let labelWidth = scale(placement == .bottom ? 140 : 90), valueWidth = scale(40)
+        var y = margin
+        for (index, row) in page.rows.enumerated() {
+            guard let control = controls[.row(index)] else { continue }
+            switch row {
+            case .text(let text, let tone):
+                // A strong line starts a group (a display in the flyout); set it apart from the one before.
+                if tone == .strong, index > 0 { y += gap * 2 }
+                let height = textHeight(text, font: tone == .strong ? strongFont : bodyFont, width: width)
+                move(control, margin, y, width, height)
+                y += height + gap
+            case .heading(let text):
+                let height = textHeight(text, font: headingFont, width: width)
+                move(control, margin, y, width, height)
+                y += height + gap
+            case .picker:
+                var field = RECT()
+                GetWindowRect(control, &field)
+                let fieldHeight = max(scale(22), field.bottom - field.top)
+                if let label = controls[.label(index)] {
+                    let labelHeight = textHeight("Ag", font: bodyFont, width: labelWidth)
+                    move(label, margin, y + (fieldHeight - labelHeight) / 2, labelWidth, labelHeight)
+                }
+                SetWindowPos(control, nil, margin + labelWidth, y, width - labelWidth, scale(240), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+                y += fieldHeight + gap
+            case .check:
+                move(control, margin, y, width, scale(22))
+                y += scale(22) + gap
+            case .progress:
+                move(control, margin, y, width, scale(8))
+                y += scale(8) + gap
+            case .link(_, let title):
+                move(control, margin, y, textWidth(title) + scale(24), scale(26))
+                y += scale(26) + gap / 2
+            case .slider:
+                let height = scale(26), labelHeight = textHeight("Ag", font: bodyFont, width: labelWidth)
+                if let label = controls[.label(index)] { move(label, margin, y + (height - labelHeight) / 2, labelWidth, labelHeight) }
+                move(control, margin + labelWidth, y, width - labelWidth - valueWidth, height)
+                if let value = controls[.value(index)] {
+                    move(value, margin + width - valueWidth, y + (height - labelHeight) / 2, valueWidth, labelHeight)
+                }
+                y += height + gap
+            }
+        }
+        let buttonHeight = scale(28)
+        let top: Int32
+        switch placement {
+        case .bottom: top = client.bottom - margin - buttonHeight
+        case .afterRows: top = y + gap
+        }
+        var right = client.right - margin
+        for button in page.buttons.reversed() {
+            guard let control = controls[.button(button.id)] else { continue }
+            let buttonWidth = max(scale(92), textWidth(button.title) + scale(28))
+            move(control, right - buttonWidth, top, buttonWidth, buttonHeight)
+            right -= buttonWidth + scale(8)
+        }
+        if let hint = controls[.hint] {
+            let height = textHeight("Ag", font: bodyFont, width: width)
+            move(hint, margin, top + (buttonHeight - height) / 2, max(0, right - margin - scale(8)), height)
+        }
+        return (page.buttons.isEmpty ? y : top + buttonHeight) + margin
+    }
+
+    // MARK: Controls
+
+    private func child(_ className: String, _ text: String?, style: DWORD, id: Int32 = 0,
+                       tone: Tone = .primary, font: HFONT? = nil, height: Int32 = 20) -> HWND? {
+        className.withWide { child(UnsafePointer($0), text, style: style, id: id, tone: tone, font: font, height: height) }
+    }
+
+    private func child(_ className: UnsafePointer<UInt16>, _ text: String?, style: DWORD, id: Int32 = 0,
+                       tone: Tone = .primary, font: HFONT? = nil, height: Int32 = 20) -> HWND? {
+        // WS_CHILD | WS_VISIBLE
+        let made = (text ?? "").withWide { title in
+            CreateWindowExW(0, className, title, DWORD(0x4000_0000 | 0x1000_0000) | style, 0, 0, scale(100), scale(height),
+                            parent, HMENU(bitPattern: Int(id)), GetModuleHandleW(nil), nil)
+        }
+        guard let made else { return nil }
+        SendMessageW(made, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: font ?? bodyFont)), 1)
+        tones[UInt(bitPattern: made)] = tone
+        return made
+    }
+
+    private func makeFonts() {
+        for font in [bodyFont, strongFont, headingFont] { if let font { DeleteObject(font) } }
+        var metrics = NONCLIENTMETRICSW()
+        metrics.cbSize = UINT(MemoryLayout<NONCLIENTMETRICSW>.size)
+        SystemParametersInfoForDpi(UINT(SPI_GETNONCLIENTMETRICS), metrics.cbSize, &metrics, 0, dpi)
+        bodyFont = CreateFontIndirectW(&metrics.lfMessageFont)
+        var strong = metrics.lfMessageFont
+        strong.lfWeight = 600
+        strongFont = CreateFontIndirectW(&strong)
+        var heading = metrics.lfMessageFont
+        heading.lfHeight = Int32(Double(heading.lfHeight) * 1.5)
+        heading.lfWeight = 600
+        headingFont = CreateFontIndirectW(&heading)
+    }
+
+    private static func colour(_ tone: Tone) -> COLORREF {
+        switch tone {
+        case .primary, .strong: return GetSysColor(Int32(COLOR_WINDOWTEXT))
+        case .secondary: return GetSysColor(Int32(COLOR_GRAYTEXT))
+        case .warning: return COLORREF(0x1C2BC4)   // RGB(196, 43, 28)
+        }
+    }
+
+    private static func permille(_ fraction: Double) -> WPARAM {
+        guard fraction.isFinite else { return 0 }
+        return WPARAM(max(0, min(1000, (fraction * 1000).rounded())))
+    }
+
+    private func fill(_ combo: HWND?, _ items: [String], selected: Int?) {
+        guard let combo else { return }
+        SendMessageW(combo, UINT(CB_RESETCONTENT), 0, 0)
+        for item in items {
+            _ = item.withWide { SendMessageW(combo, UINT(CB_ADDSTRING), 0, LPARAM(Int(bitPattern: $0))) }
+        }
+        SendMessageW(combo, UINT(CB_SETCURSEL), WPARAM(bitPattern: Int64(selected ?? -1)), 0)
+    }
+
+    private func setText(_ control: HWND, _ text: String) {
+        var length = Int(GetWindowTextLengthW(control)) + 1
+        var current = [UInt16](repeating: 0, count: length)
+        length = Int(GetWindowTextW(control, &current, Int32(length)))
+        guard String(decoding: current.prefix(length), as: UTF16.self) != text else { return }
+        _ = text.withWide { SetWindowTextW(control, $0) }
+    }
+
+    private func move(_ control: HWND, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32) {
+        SetWindowPos(control, nil, x, y, width, height, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+    }
+
+    private func textHeight(_ text: String, font: HFONT?, width: Int32) -> Int32 {
+        measure(text, font: font, width: width).bottom
+    }
+
+    func textWidth(_ text: String) -> Int32 {
+        measure(text, font: bodyFont, width: 0, singleLine: true).right
+    }
+
+    private func measure(_ text: String, font: HFONT?, width: Int32, singleLine: Bool = false) -> RECT {
+        var rect = RECT(left: 0, top: 0, right: width, bottom: 0)
+        guard let dc = GetDC(parent) else { return rect }
+        defer { ReleaseDC(parent, dc) }
+        let old = SelectObject(dc, font)
+        defer { SelectObject(dc, old) }
+        var characters = wide(text.isEmpty ? " " : text)
+        // DT_CALCRECT | DT_NOPREFIX, wrapping unless one line is asked for.
+        let format = UINT(0x400 | 0x800) | (singleLine ? UINT(0x20) : UINT(0x10))
+        DrawTextW(dc, &characters, -1, &rect, format)
+        return rect
+    }
+}
+#endif

@@ -9,64 +9,33 @@ import Observation
 import WinSDK
 
 /// The calibration window, the counterpart of the Mac's session window: Prepare → Connect →
-/// Place → Measure → Review, driven by `SessionFlow`.
-///
-/// Every change of the flow describes the current step as a `Page` of rows. When the kinds of rows
-/// stay the same, the window updates its controls in place; otherwise it builds them again. All text
-/// is in STATIC controls, so Narrator reads it.
+/// Place → Measure → Review, driven by `SessionFlow`. Every change of the flow describes the current
+/// step as a page of rows, which `PageView` shows.
 @MainActor final class SessionWindow {
     let flow: SessionFlow
     var onClosed: (() -> Void)?
     var onResetColours: (() -> Void)?
     private(set) var handle: HWND?
-
-    private var shown: Page?
-    private var controls: [Slot: HWND] = [:]
-    private var tones: [UInt: Tone] = [:]
-    private var dpi: UINT = 96
-    private var bodyFont: HFONT?
-    private var headingFont: HFONT?
+    private var view: PageView?
+    /// What Esc does on the page shown now.
+    private var escape: Control?
     private var closing = false
 
     init(flow: SessionFlow) { self.flow = flow }
-
-    // MARK: Page
-
-    enum Tone: Equatable { case primary, secondary, warning }
 
     enum Control: Int32 {
         case display = 100, metric, viewer, measureOnly, importSpectra, removeSpectra, compare
         case cancel = 120, next, back, startNow, discard, keep, tryAgain, done, resetColours
     }
 
-    enum Row: Equatable {
-        case text(String, Tone)
-        case heading(String)
-        case picker(Control, label: String, items: [String], selected: Int?)
-        case check(Control, String, checked: Bool)
-        case progress(Double)
-        case link(Control, String)
+    private typealias Row = PageView.Row
+    private typealias Button = PageView.Button
+
+    private func button(_ control: Control, _ title: String, isDefault: Bool = false, enabled: Bool = true) -> Button {
+        Button(id: control.rawValue, title: title, isDefault: isDefault, enabled: enabled)
     }
 
-    struct Button: Equatable {
-        let control: Control
-        let title: String
-        var isDefault = false
-        var enabled = true
-    }
-
-    struct Page: Equatable {
-        var rows: [Row]
-        var buttons: [Button]
-        var hint: String
-        /// What Esc does.
-        var escape: Control?
-    }
-
-    /// Where a control sits: the row it belongs to, or a fixed place.
-    enum Slot: Hashable { case row(Int), label(Int), button(Control), hint }
-
-    private func makePage() -> Page {
+    private func makePage() -> (page: PageView.Page, escape: Control?) {
         var rows: [Row] = [.text("Step \(flow.step.rawValue + 1) of 5 · \(flow.step.title)", .secondary)]
         switch flow.step {
         case .prepare:
@@ -74,30 +43,32 @@ import WinSDK
             let names = flow.displays.map { display in
                 "\(display.name) — \(display.width) × \(display.height) · \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? " · built-in" : "")"
             }
-            rows.append(.picker(.display, label: "Display", items: names, selected: flow.displays.firstIndex { $0.id == flow.selectedID }))
+            rows.append(.picker(id: Control.display.rawValue, label: "Display", items: names,
+                                selected: flow.displays.firstIndex { $0.id == flow.selectedID }))
             rows.append(.text("Monitor controls: \(flow.monitorSettingsText). Takes about 40 seconds.", .secondary))
             rows.append(.text("Dim the room. Strong ambient light makes the blue patch unmeasurable. Leave contrast and the picture "
                               + "preset as they are: D65 records them, and changing either later makes the correction stale. You’ll press "
                               + "the iPhone face-down against the screen, inside an outline.", .primary))
-            rows.append(.picker(.metric, label: "Colour difference", items: ["CIEDE2000", "CAM16-UCS"],
+            rows.append(.picker(id: Control.metric.rawValue, label: "Colour difference", items: ["CIEDE2000", "CAM16-UCS"],
                                 selected: flow.metric == .ciede2000 ? 0 : 1))
             rows.append(.text(flow.metricExplanation, .secondary))
-            rows.append(.picker(.viewer, label: "White target", items: Observer.allCases.map { "D65 for \($0.rawValue)" },
+            rows.append(.picker(id: Control.viewer.rawValue, label: "White target", items: Observer.allCases.map { "D65 for \($0.rawValue)" },
                                 selected: Observer.allCases.firstIndex(of: flow.viewer)))
             if flow.viewer != .cie1931TwoDegree {
                 rows.append(.text(flow.spectraText, .secondary))
-                rows.append(.link(.importSpectra, "Import Spectra…"))
-                if flow.spectra != nil { rows.append(.link(.removeSpectra, "Remove Spectra")) }
+                rows.append(.link(id: Control.importSpectra.rawValue, title: "Import Spectra…"))
+                if flow.spectra != nil { rows.append(.link(id: Control.removeSpectra.rawValue, title: "Remove Spectra")) }
             }
             if let explanation = flow.whiteTargetExplanation {
                 rows.append(.text(explanation.text, explanation.isWarning ? .warning : .secondary))
             }
-            rows.append(.check(.measureOnly, "Measure only, without correcting", checked: flow.measureOnly))
+            rows.append(.check(id: Control.measureOnly.rawValue, title: "Measure only, without correcting",
+                               checked: flow.measureOnly, enabled: true))
             if let notice = flow.notice { rows.append(.text(notice, .warning)) }
-            return Page(rows: rows, buttons: [
-                Button(control: .cancel, title: "Cancel"),
-                Button(control: .next, title: "Continue", isDefault: true, enabled: flow.selected != nil && flow.whiteTarget != nil),
-            ], hint: "Built-in displays are listed but not suggested", escape: .cancel)
+            return (PageView.Page(rows: rows, buttons: [
+                button(.cancel, "Cancel"),
+                button(.next, "Continue", isDefault: true, enabled: flow.selected != nil && flow.whiteTarget != nil),
+            ], hint: "Built-in displays are listed but not suggested"), .cancel)
         case .connect:
             rows.append(.heading("Open D65 Probe on your iPhone"))
             rows.append(.text("This PC is advertising on the local network as “D65”. The iPhone connects as soon as the app is open.", .secondary))
@@ -110,8 +81,7 @@ import WinSDK
                                   + "• On this PC, Windows Defender Firewall allows D65 on private networks.", .primary))
             }
             if let notice = flow.notice { rows.append(.text(notice, .warning)) }
-            return Page(rows: rows, buttons: [Button(control: .back, title: "Back")],
-                        hint: "Connects on its own when the app opens", escape: .back)
+            return (PageView.Page(rows: rows, buttons: [button(.back, "Back")], hint: "Connects on its own when the app opens"), .back)
         case .place:
             rows.append(.heading("Place the phone on the outline"))
             rows.append(.text("Press the front of the iPhone flat against \(flow.selected?.name ?? "the display"), inside the outline, "
@@ -119,17 +89,15 @@ import WinSDK
             let probe = flow.probe.map { "\($0.model) · \($0.build)" } ?? "–"
             let reading = flow.placement.luminance.map { String(format: "Y %.1f", $0) } ?? "No reading yet"
             rows.append(.text("Probe: \(probe)    Reading: \(reading)", .primary))
-            if let alignment = flow.placement.alignment {
-                rows.append(.text(alignment.summary, .primary))
-            }
+            if let alignment = flow.placement.alignment { rows.append(.text(alignment.summary, .primary)) }
             rows.append(.progress(flow.placement.steadyFraction))
             rows.append(.text(flow.placementText, .secondary))
             if let notice = flow.notice { rows.append(.text(notice, .warning)) }
             let blocked = flow.placement.alignment?.blocksColourSampling == true
-            return Page(rows: rows, buttons: [
-                Button(control: .back, title: "Back"),
-                Button(control: .startNow, title: "Start Now", isDefault: true, enabled: !blocked),
-            ], hint: blocked ? "Finish depth alignment on the iPhone" : "Return starts now · Esc goes back", escape: .back)
+            return (PageView.Page(rows: rows, buttons: [
+                button(.back, "Back"),
+                button(.startNow, "Start Now", isDefault: true, enabled: !blocked),
+            ], hint: blocked ? "Finish depth alignment on the iPhone" : "Return starts now · Esc goes back"), .back)
         case .measure:
             rows.append(.heading(flow.measureTitle))
             rows.append(.progress(Double(min(flow.patchIndex, flow.patchCount)) / Double(max(flow.patchCount, 1))))
@@ -139,11 +107,10 @@ import WinSDK
             }
             if let pass = flow.verifyingPass { rows.append(.text("Pass \(pass) · measuring white…", .secondary)) }
             rows.append(.text(flow.measureFootnote, .secondary))
-            return Page(rows: rows, buttons: [Button(control: .cancel, title: "Cancel")],
-                        hint: "Esc cancels and restores the display", escape: .cancel)
+            return (PageView.Page(rows: rows, buttons: [button(.cancel, "Cancel")], hint: "Esc cancels and restores the display"), .cancel)
         case .review:
             guard let summary = flow.summary, let record = flow.record else {
-                return Page(rows: rows, buttons: [Button(control: .done, title: "Done", isDefault: true)], hint: "", escape: .done)
+                return (PageView.Page(rows: rows, buttons: [button(.done, "Done", isDefault: true)]), .done)
             }
             rows.append(.heading(summary.title))
             rows.append(.text(flow.reviewDetail ?? summary.detail, summary.tone == .critical ? .warning : .primary))
@@ -163,26 +130,20 @@ import WinSDK
             if let suggestion = summary.suggestion { rows.append(.text(suggestion, .primary)) }
             rows.append(.text("Measured in this session with the phone in place. Record: \(record.id.uuidString.prefix(8))….json", .secondary))
             if summary.tone == .critical {
-                return Page(rows: rows, buttons: [Button(control: .resetColours, title: "Reset Display Colours", isDefault: true)],
-                            hint: "", escape: nil)
+                return (PageView.Page(rows: rows, buttons: [button(.resetColours, "Reset Display Colours", isDefault: true)]), nil)
             }
             if summary.canKeep {
-                rows.append(.check(.compare, "Show the original", checked: flow.comparing))
-                return Page(rows: rows, buttons: [
-                    Button(control: .discard, title: "Discard"),
-                    Button(control: .keep, title: "Keep Correction", isDefault: true),
-                ], hint: "Tick “Show the original” to compare", escape: .discard)
+                rows.append(.check(id: Control.compare.rawValue, title: "Show the original", checked: flow.comparing, enabled: true))
+                return (PageView.Page(rows: rows, buttons: [
+                    button(.discard, "Discard"),
+                    button(.keep, "Keep Correction", isDefault: true),
+                ], hint: "Tick “Show the original” to compare"), .discard)
             }
             var buttons: [Button] = []
-            if summary.canRetry { buttons.append(Button(control: .tryAgain, title: "Try Again")) }
-            buttons.append(Button(control: .done, title: "Done", isDefault: true))
-            return Page(rows: rows, buttons: buttons, hint: "", escape: .done)
+            if summary.canRetry { buttons.append(button(.tryAgain, "Try Again")) }
+            buttons.append(button(.done, "Done", isDefault: true))
+            return (PageView.Page(rows: rows, buttons: buttons), .done)
         }
-    }
-
-    private static func permille(_ fraction: Double) -> WPARAM {
-        guard fraction.isFinite else { return 0 }
-        return WPARAM(max(0, min(1000, (fraction * 1000).rounded())))
     }
 
     private static func cct(_ value: Double?) -> String {
@@ -221,6 +182,8 @@ import WinSDK
         closing = true
         let flow = self.flow
         Task { await flow.shutdown() }
+        view?.destroy()
+        view = nil
         if let handle {
             WindowsHost.dialogWindows.remove(UInt(bitPattern: handle))
             KillTimer(handle, 1)
@@ -228,7 +191,6 @@ import WinSDK
             DestroyWindow(handle)
         }
         handle = nil
-        for font in [bodyFont, headingFont] { if let font { DeleteObject(font) } }
         onClosed?()
     }
 
@@ -243,37 +205,36 @@ import WinSDK
 
     /// Client size at 96 DPI.
     private static let clientSize = (width: Int32(580), height: Int32(500))
+    // WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX; WS_EX_CONTROLPARENT for Tab.
+    private static let style = DWORD(0x00C0_0000 | 0x0008_0000 | 0x0002_0000), exStyle = DWORD(0x0001_0000)
+
+    private static func frame(dpi: UINT) -> RECT {
+        var frame = RECT(left: 0, top: 0, right: MulDiv(clientSize.width, Int32(dpi), 96), bottom: MulDiv(clientSize.height, Int32(dpi), 96))
+        AdjustWindowRectExForDpi(&frame, style, false, exStyle, dpi)
+        return frame
+    }
 
     private func create() {
         Self.registerClass()
-        var controls = INITCOMMONCONTROLSEX(dwSize: DWORD(MemoryLayout<INITCOMMONCONTROLSEX>.size),
-                                            dwICC: DWORD(ICC_STANDARD_CLASSES | ICC_PROGRESS_CLASS))
-        InitCommonControlsEx(&controls)
-        dpi = GetDpiForSystem()
-        // WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX; WS_EX_CONTROLPARENT for Tab.
-        let style = DWORD(0x00C0_0000 | 0x0008_0000 | 0x0002_0000), exStyle = DWORD(0x0001_0000)
-        var frame = RECT(left: 0, top: 0, right: scale(Self.clientSize.width), bottom: scale(Self.clientSize.height))
-        AdjustWindowRectExForDpi(&frame, style, false, exStyle, dpi)
+        let frame = Self.frame(dpi: GetDpiForSystem())
         handle = "Calibrate Display — D65".withWide { title in
-            CreateWindowExW(exStyle, Self.className, title, style, CW_USEDEFAULT, CW_USEDEFAULT,
+            CreateWindowExW(Self.exStyle, Self.className, title, Self.style, CW_USEDEFAULT, CW_USEDEFAULT,
                             frame.right - frame.left, frame.bottom - frame.top, nil, nil, GetModuleHandleW(nil), nil)
         }
         guard let handle else { return }
         Self.windows[UInt(bitPattern: handle)] = self
         WindowsHost.dialogWindows.insert(UInt(bitPattern: handle))
-        // The window was created at the system DPI; take the monitor's if it differs.
-        let actual = GetDpiForWindow(handle)
-        if actual != dpi {
-            dpi = actual
-            var resized = RECT(left: 0, top: 0, right: scale(Self.clientSize.width), bottom: scale(Self.clientSize.height))
-            AdjustWindowRectExForDpi(&resized, style, false, exStyle, dpi)
+        // The window was created at the system DPI; take its monitor's if that differs.
+        let dpi = GetDpiForWindow(handle)
+        if dpi != GetDpiForSystem() {
+            let resized = Self.frame(dpi: dpi)
             SetWindowPos(handle, nil, 0, 0, resized.right - resized.left, resized.bottom - resized.top,
                          UINT(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
         }
-        if let icon = TrayGlyph.icon(for: .holding, size: Int32(GetSystemMetricsForDpi(Int32(SM_CXICON), dpi)), dark: false) {
+        if let icon = TrayGlyph.icon(for: .holding, size: GetSystemMetricsForDpi(Int32(SM_CXICON), dpi), dark: false) {
             SendMessageW(handle, UINT(WM_SETICON), WPARAM(1) /* ICON_BIG */, LPARAM(Int(bitPattern: icon)))
         }
-        makeFonts()
+        view = PageView(parent: handle, placement: .bottom)
         render()
         observe()
     }
@@ -311,18 +272,13 @@ import WinSDK
         observe()
     }
 
-    private func scale(_ value: Int32) -> Int32 { MulDiv(value, Int32(dpi), 96) }
-
-    private func makeFonts() {
-        for font in [bodyFont, headingFont] { if let font { DeleteObject(font) } }
-        var metrics = NONCLIENTMETRICSW()
-        metrics.cbSize = UINT(MemoryLayout<NONCLIENTMETRICSW>.size)
-        SystemParametersInfoForDpi(UINT(SPI_GETNONCLIENTMETRICS), metrics.cbSize, &metrics, 0, dpi)
-        bodyFont = CreateFontIndirectW(&metrics.lfMessageFont)
-        var heading = metrics.lfMessageFont
-        heading.lfHeight = Int32(Double(heading.lfHeight) * 1.5)
-        heading.lfWeight = 600
-        headingFont = CreateFontIndirectW(&heading)
+    private func render() {
+        guard let handle, let view else { return }
+        let made = makePage()
+        escape = made.escape
+        // The Connect checklist appears after 15 s with nothing else changing: tick while connecting.
+        if flow.step == .connect { SetTimer(handle, 1, 1000, nil) } else { KillTimer(handle, 1) }
+        view.show(made.page)
     }
 
     // MARK: Messages
@@ -333,9 +289,11 @@ import WinSDK
             let id = Int32(wParam & 0xFFFF), event = Int32((wParam >> 16) & 0xFFFF)
             switch id {
             case Int32(IDOK):
-                if let button = shown?.buttons.first(where: { $0.isDefault && $0.enabled }) { perform(button.control) }
+                if let id = view?.page?.buttons.first(where: { $0.isDefault && $0.enabled })?.id, let control = Control(rawValue: id) {
+                    perform(control)
+                }
             case Int32(IDCANCEL):
-                if let escape = shown?.escape { perform(escape) }
+                if let escape { perform(escape) }
             default:
                 guard let control = Control(rawValue: id) else { return 0 }
                 switch control {
@@ -349,23 +307,16 @@ import WinSDK
             }
             return 0
         case UINT(WM_CTLCOLORSTATIC):
-            guard let dc = HDC(bitPattern: Int(bitPattern: UInt(wParam))) else { return nil }
-            let tone = tones[UInt(bitPattern: Int(lParam))] ?? .primary
-            SetTextColor(dc, colour(tone))
-            SetBkColor(dc, GetSysColor(Int32(COLOR_WINDOW)))
-            return LRESULT(Int(bitPattern: GetSysColorBrush(Int32(COLOR_WINDOW))))
+            return view?.colour(wParam, lParam)
         case UINT(WM_TIMER):
-            render()   // Connect shows its checklist after a while
+            render()
             return 0
         case UINT(WM_DPICHANGED):
-            dpi = UINT((wParam >> 16) & 0xFFFF)
             if let suggested = UnsafePointer<RECT>(bitPattern: Int(lParam))?.pointee, let handle {
                 SetWindowPos(handle, nil, suggested.left, suggested.top, suggested.right - suggested.left,
                              suggested.bottom - suggested.top, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
             }
-            makeFonts()
-            shown = nil
-            render()
+            view?.dpiChanged(to: UINT((wParam >> 16) & 0xFFFF))
             return 0
         case UINT(WM_CLOSE):
             // As on the Mac: closing cancels a run (the engine restores), drops an undecided preview
@@ -377,17 +328,8 @@ import WinSDK
         }
     }
 
-    private func colour(_ tone: Tone) -> COLORREF {
-        switch tone {
-        case .primary: return GetSysColor(Int32(COLOR_WINDOWTEXT))
-        case .secondary: return GetSysColor(Int32(COLOR_GRAYTEXT))
-        case .warning: return COLORREF(0x1C2BC4)   // RGB(196, 43, 28)
-        }
-    }
-
     private func picked(_ control: Control) {
-        guard let combo = controls.first(where: { if case .row = $0.key, GetDlgCtrlID($0.value) == control.rawValue { true } else { false } })?.value
-        else { return }
+        guard let combo = view?.control(control.rawValue) else { return }
         let index = Int(SendMessageW(combo, UINT(CB_GETCURSEL), 0, 0))
         guard index >= 0 else { return }
         switch control {
@@ -408,8 +350,7 @@ import WinSDK
     }
 
     private func toggled(_ control: Control) {
-        guard let box = controls.first(where: { if case .row = $0.key, GetDlgCtrlID($0.value) == control.rawValue { true } else { false } })?.value
-        else { return }
+        guard let box = view?.control(control.rawValue) else { return }
         let checked = SendMessageW(box, UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
         switch control {
         case .measureOnly: flow.measureOnly = checked
@@ -441,12 +382,13 @@ import WinSDK
         var path = [UInt16](repeating: 0, count: 1024)
         let filter = wide("Spectra (*.csv;*.tsv;*.txt)\0*.csv;*.tsv;*.txt\0All files (*.*)\0*.*\0")
         let title = wide("Choose a CSV of wavelength, red, green, blue measured on full-drive primary patches")
+        let owner = handle
         let chosen = filter.withUnsafeBufferPointer { filter in
             title.withUnsafeBufferPointer { title in
                 path.withUnsafeMutableBufferPointer { path -> Bool in
                     var dialog = OPENFILENAMEW()
                     dialog.lStructSize = DWORD(MemoryLayout<OPENFILENAMEW>.size)
-                    dialog.hwndOwner = handle
+                    dialog.hwndOwner = owner
                     dialog.lpstrFilter = filter.baseAddress
                     dialog.lpstrFile = path.baseAddress
                     dialog.nMaxFile = DWORD(path.count)
@@ -460,233 +402,6 @@ import WinSDK
         guard chosen else { return }
         let file = String(decoding: path.prefix { $0 != 0 }, as: UTF16.self)
         flow.importSpectra(from: URL(fileURLWithPath: file))
-    }
-
-    // MARK: Controls
-
-    private func render() {
-        guard let handle else { return }
-        let page = makePage()
-        // The Connect checklist appears after 15 s with nothing else changing: tick while connecting.
-        if flow.step == .connect { SetTimer(handle, 1, 1000, nil) } else { KillTimer(handle, 1) }
-        guard page != shown else { return }
-        let rebuild = shown.map { !Self.sameShape($0, page) } ?? true
-        let focusDefault = rebuild
-        if rebuild { build(page) } else { update(page) }
-        shown = page
-        layout(page)
-        if focusDefault, let control = page.buttons.first(where: { $0.isDefault && $0.enabled })?.control,
-           let button = controls[.button(control)] {
-            SetFocus(button)
-        }
-    }
-
-    private static func sameShape(_ a: Page, _ b: Page) -> Bool {
-        guard a.rows.count == b.rows.count, a.buttons.map(\.control) == b.buttons.map(\.control) else { return false }
-        return zip(a.rows, b.rows).allSatisfy { kind($0) == kind($1) }
-    }
-
-    private static func kind(_ row: Row) -> String {
-        switch row {
-        case .text: "text"
-        case .heading: "heading"
-        case .picker(let control, _, _, _): "picker \(control.rawValue)"
-        case .check(let control, _, _): "check \(control.rawValue)"
-        case .progress: "progress"
-        case .link(let control, _): "link \(control.rawValue)"
-        }
-    }
-
-    private func build(_ page: Page) {
-        for control in controls.values { DestroyWindow(control) }
-        controls = [:]
-        tones = [:]
-        for (index, row) in page.rows.enumerated() {
-            switch row {
-            case .text(let text, let tone):
-                controls[.row(index)] = child("STATIC", text, style: 0x80 /* SS_NOPREFIX */, tone: tone)
-            case .heading(let text):
-                controls[.row(index)] = child("STATIC", text, style: 0x80, font: headingFont)
-            case .picker(let control, let label, let items, let selected):
-                controls[.label(index)] = child("STATIC", label, style: 0x80, tone: .secondary)
-                // CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP; the height is the dropped list's.
-                let combo = child("COMBOBOX", nil, style: 0x0003 | 0x0020_0000 | 0x0001_0000, id: control, height: 240)
-                fill(combo, items, selected: selected)
-                controls[.row(index)] = combo
-            case .check(let control, let title, let checked):
-                // BS_AUTOCHECKBOX | WS_TABSTOP
-                let box = child("BUTTON", title, style: 0x0003 | 0x0001_0000, id: control)
-                SendMessageW(box, UINT(BM_SETCHECK), WPARAM(checked ? 1 : 0), 0)
-                controls[.row(index)] = box
-            case .progress(let fraction):
-                let bar = child(PROGRESS_CLASSW, nil, style: 0)
-                SendMessageW(bar, UINT(PBM_SETRANGE32), 0, 1000)
-                SendMessageW(bar, UINT(PBM_SETPOS), Self.permille(fraction), 0)
-                controls[.row(index)] = bar
-            case .link(let control, let title):
-                controls[.row(index)] = child("BUTTON", title, style: 0x0001_0000, id: control)
-            }
-        }
-        for button in page.buttons {
-            // BS_DEFPUSHBUTTON or BS_PUSHBUTTON, WS_TABSTOP
-            let style: DWORD = (button.isDefault ? 0x0001 : 0x0000) | 0x0001_0000
-            let made = child("BUTTON", button.title, style: style, id: button.control)
-            EnableWindow(made, button.enabled)
-            controls[.button(button.control)] = made
-        }
-        controls[.hint] = child("STATIC", page.hint, style: 0x80, tone: .secondary)
-    }
-
-    private func update(_ page: Page) {
-        for (index, row) in page.rows.enumerated() {
-            guard let control = controls[.row(index)] else { continue }
-            switch row {
-            case .text(let text, let tone):
-                setText(control, text)
-                tones[UInt(bitPattern: control)] = tone
-                InvalidateRect(control, nil, true)
-            case .heading(let text):
-                setText(control, text)
-            case .picker(_, let label, let items, let selected):
-                if let labelControl = controls[.label(index)] { setText(labelControl, label) }
-                if case .picker(_, _, let oldItems, _)? = shown?.rows[index], oldItems == items {
-                    SendMessageW(control, UINT(CB_SETCURSEL), WPARAM(bitPattern: Int64(selected ?? -1)), 0)
-                } else {
-                    fill(control, items, selected: selected)
-                }
-            case .check(_, let title, let checked):
-                setText(control, title)
-                SendMessageW(control, UINT(BM_SETCHECK), WPARAM(checked ? 1 : 0), 0)
-            case .progress(let fraction):
-                SendMessageW(control, UINT(PBM_SETPOS), Self.permille(fraction), 0)
-            case .link(_, let title):
-                setText(control, title)
-            }
-        }
-        for button in page.buttons {
-            guard let control = controls[.button(button.control)] else { continue }
-            setText(control, button.title)
-            EnableWindow(control, button.enabled)
-        }
-        if let hint = controls[.hint] { setText(hint, page.hint) }
-    }
-
-    /// Stack the rows top-down, the buttons along the bottom right and the hint at the bottom left.
-    private func layout(_ page: Page) {
-        guard let handle else { return }
-        var client = RECT()
-        GetClientRect(handle, &client)
-        let margin = scale(22), gap = scale(9), width = client.right - 2 * margin
-        let labelWidth = scale(140)
-        var y = margin
-        for (index, row) in page.rows.enumerated() {
-            guard let control = controls[.row(index)] else { continue }
-            switch row {
-            case .text(let text, _):
-                let height = textHeight(text, font: bodyFont, width: width)
-                move(control, margin, y, width, height)
-                y += height + gap
-            case .heading(let text):
-                let height = textHeight(text, font: headingFont, width: width)
-                move(control, margin, y, width, height)
-                y += height + gap
-            case .picker:
-                var field = RECT()
-                GetWindowRect(control, &field)
-                let fieldHeight = max(scale(22), field.bottom - field.top)
-                if let label = controls[.label(index)] {
-                    let labelHeight = textHeight("Ag", font: bodyFont, width: labelWidth)
-                    move(label, margin, y + (fieldHeight - labelHeight) / 2, labelWidth, labelHeight)
-                }
-                SetWindowPos(control, nil, margin + labelWidth, y, width - labelWidth, scale(240), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
-                y += fieldHeight + gap
-            case .check:
-                let height = scale(22)
-                move(control, margin, y, width, height)
-                y += height + gap
-            case .progress:
-                let height = scale(8)
-                move(control, margin, y, width, height)
-                y += height + gap
-            case .link(_, let title):
-                let height = scale(26)
-                move(control, margin, y, textWidth(title) + scale(24), height)
-                y += height + gap / 2
-            }
-        }
-        // Buttons, right to left from the corner.
-        let buttonHeight = scale(28), bottom = client.bottom - margin
-        var right = client.right - margin
-        for button in page.buttons.reversed() {
-            guard let control = controls[.button(button.control)] else { continue }
-            let buttonWidth = max(scale(92), textWidth(button.title) + scale(28))
-            move(control, right - buttonWidth, bottom - buttonHeight, buttonWidth, buttonHeight)
-            right -= buttonWidth + scale(8)
-        }
-        if let hint = controls[.hint] {
-            let height = textHeight("Ag", font: bodyFont, width: width)
-            move(hint, margin, bottom - buttonHeight + (buttonHeight - height) / 2, max(0, right - margin - scale(8)), height)
-        }
-    }
-
-    private func child(_ className: String, _ text: String?, style: DWORD, id: Control? = nil,
-                       tone: Tone = .primary, font: HFONT? = nil, height: Int32 = 20) -> HWND? {
-        className.withWide { child(UnsafePointer($0), text, style: style, id: id, tone: tone, font: font, height: height) }
-    }
-
-    private func child(_ className: UnsafePointer<UInt16>, _ text: String?, style: DWORD, id: Control? = nil,
-                       tone: Tone = .primary, font: HFONT? = nil, height: Int32 = 20) -> HWND? {
-        // WS_CHILD | WS_VISIBLE
-        let made = (text ?? "").withWide { title in
-            CreateWindowExW(0, className, title, DWORD(0x4000_0000 | 0x1000_0000) | style, 0, 0, scale(100), scale(height),
-                            handle, HMENU(bitPattern: Int(id?.rawValue ?? 0)), GetModuleHandleW(nil), nil)
-        }
-        guard let made else { return nil }
-        SendMessageW(made, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: font ?? bodyFont)), 1)
-        tones[UInt(bitPattern: made)] = tone
-        return made
-    }
-
-    private func fill(_ combo: HWND?, _ items: [String], selected: Int?) {
-        guard let combo else { return }
-        SendMessageW(combo, UINT(CB_RESETCONTENT), 0, 0)
-        for item in items {
-            _ = item.withWide { SendMessageW(combo, UINT(CB_ADDSTRING), 0, LPARAM(Int(bitPattern: $0))) }
-        }
-        SendMessageW(combo, UINT(CB_SETCURSEL), WPARAM(bitPattern: Int64(selected ?? -1)), 0)
-    }
-
-    private func setText(_ control: HWND, _ text: String) {
-        var length = Int(GetWindowTextLengthW(control)) + 1
-        var current = [UInt16](repeating: 0, count: length)
-        length = Int(GetWindowTextW(control, &current, Int32(length)))
-        guard String(decoding: current.prefix(length), as: UTF16.self) != text else { return }
-        _ = text.withWide { SetWindowTextW(control, $0) }
-    }
-
-    private func move(_ control: HWND, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32) {
-        SetWindowPos(control, nil, x, y, width, height, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
-    }
-
-    private func textHeight(_ text: String, font: HFONT?, width: Int32) -> Int32 {
-        measure(text, font: font, width: width).bottom
-    }
-
-    private func textWidth(_ text: String) -> Int32 {
-        measure(text, font: bodyFont, width: 0, singleLine: true).right
-    }
-
-    private func measure(_ text: String, font: HFONT?, width: Int32, singleLine: Bool = false) -> RECT {
-        var rect = RECT(left: 0, top: 0, right: width, bottom: 0)
-        guard let handle, let dc = GetDC(handle) else { return rect }
-        defer { ReleaseDC(handle, dc) }
-        let old = SelectObject(dc, font)
-        defer { SelectObject(dc, old) }
-        var characters = wide(text.isEmpty ? " " : text)
-        // DT_CALCRECT | DT_NOPREFIX, wrapping unless one line is asked for.
-        let format = UINT(0x400 | 0x800) | (singleLine ? UINT(0x20) : UINT(0x10))
-        DrawTextW(dc, &characters, -1, &rect, format)
-        return rect
     }
 }
 #endif

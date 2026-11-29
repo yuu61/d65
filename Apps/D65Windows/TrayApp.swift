@@ -26,6 +26,9 @@ import WinSDK
     private let window = MessageWindow()
     private lazy var flow: SessionFlow = makeFlow()
     private var sessionWindow: SessionWindow?
+    private var flyout: FlyoutWindow?
+    /// When the flyout last closed: a click on the icon that closed it by taking focus must not reopen it.
+    private var flyoutClosedAt = Date.distantPast
     private var tray: TrayIcon?
     private var taskbarCreated: UINT = 0
     private var powerNotification: HPOWERNOTIFY?
@@ -118,6 +121,23 @@ import WinSDK
         session.show()
     }
 
+    // MARK: Flyout
+
+    private func toggleFlyout() {
+        if let flyout { flyout.close(); return }
+        guard Date().timeIntervalSince(flyoutClosedAt) > 0.3 else { return }
+        let opened = FlyoutWindow(agent: agent)
+        opened.onCalibrate = { [unowned self] in openSession() }
+        opened.onClosed = { [unowned self] in
+            flyout = nil
+            flyoutClosedAt = Date()
+        }
+        flyout = opened
+        var point = POINT()
+        GetCursorPos(&point)
+        opened.show(near: point)
+    }
+
     private func openSession() {
         if let sessionWindow { sessionWindow.bringToFront(); return }
         flow.reloadDisplays()
@@ -141,8 +161,10 @@ import WinSDK
         case TrayIcon.callbackMessage:
             // NOTIFYICON_VERSION_4: the event is in the low word of lParam.
             switch UINT(lParam & 0xFFFF) {
-            case UINT(WM_CONTEXTMENU), UINT(WM_USER) /* NIN_SELECT */, UINT(WM_USER + 1) /* NIN_KEYSELECT */:
+            case UINT(WM_CONTEXTMENU):
                 showMenu()
+            case UINT(WM_USER) /* NIN_SELECT */, UINT(WM_USER + 1) /* NIN_KEYSELECT */:
+                toggleFlyout()
             default: break
             }
             return 0
