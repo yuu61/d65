@@ -12,8 +12,9 @@ import WinSDK
 /// the icon and closes when it loses focus or on Esc.
 @MainActor
 final class FlyoutWindow {
+    static let calibrate: Int32 = 10
+
     private static let width: Int32 = 360
-    private static let calibrate: Int32 = 10
 
     private static var windows: [UInt: FlyoutWindow] = [:]
     private static let className: UnsafeMutablePointer<UInt16> = {
@@ -31,7 +32,8 @@ final class FlyoutWindow {
     var onClosed: (() -> Void)?
     private(set) var handle: HWND?
 
-    private let agent: CorrectionAgent
+    let agent: CorrectionAgent
+
     private var view: PageView?
     private var anchor = POINT()
     /// The rows as the page shows them, so a control acts on the display the user saw.
@@ -43,10 +45,27 @@ final class FlyoutWindow {
         self.agent = agent
     }
 
-    // MARK: Page
-
-    private static func base(_ row: Int) -> Int32 {
-        1_000 + Int32(row) * 10
+    /// Where a flyout of `size` goes: by the icon clicked at `anchor`, `margin` inside the work area
+    /// `work`, on the side of it the taskbar is on.
+    private static func origin(
+        of size: (width: Int32, height: Int32),
+        near anchor: POINT,
+        in work: RECT,
+        margin: Int32,
+    ) -> POINT {
+        var x = min(max(anchor.x - size.width / 2, work.left + margin), work.right - size.width - margin)
+        var y: Int32
+        if anchor.y >= work.bottom {
+            y = work.bottom - size.height - margin
+        } // taskbar at the bottom
+        else if anchor.y <= work.top {
+            y = work.top + margin
+        } // at the top
+        else { // at a side
+            y = min(max(anchor.y - size.height / 2, work.top + margin), work.bottom - size.height - margin)
+            x = anchor.x >= work.right ? work.right - size.width - margin : work.left + margin
+        }
+        return POINT(x: x, y: y)
     }
 
     private static func registerClass() {
@@ -106,63 +125,6 @@ final class FlyoutWindow {
         onClosed?()
     }
 
-    private func makePage() -> PageView.Page {
-        var rows: [PageView.Row] = []
-        let displays = agent.rows
-        for (index, row) in displays.enumerated() {
-            let base = Self.base(index)
-            rows.append(.text(row.display.name, .strong))
-            rows.append(.text(row.statusLine, row.error != nil ? .warning : .secondary))
-            if let note = row.note {
-                rows.append(.text(note, .warning))
-            }
-            if row.correction != nil {
-                rows.append(.check(
-                    id: base,
-                    title: "Correction on",
-                    checked: row.hold == .held || row.hold == .previewing,
-                    enabled: row.hold != .previewing,
-                ))
-            }
-            guard !row.display.isBuiltin else {
-                continue
-            }
-            if agent.controlsPaused {
-                rows.append(.text("Monitor controls pause during calibration.", .secondary))
-                continue
-            }
-            let state = agent.hardwareControls[row.id]
-            if state == nil || (state?.loading == true && state?.values.isEmpty == true) {
-                rows.append(.text("Reading monitor controls…", .secondary))
-            } else if let state, state.values.isEmpty {
-                rows.append(.text("No monitor controls answered. Enable DDC/CI in the monitor’s menu.", .secondary))
-            } else if let state {
-                for (offset, control) in MonitorAdjustment.allCases.enumerated() {
-                    guard let value = state.values[control] else {
-                        continue
-                    }
-                    rows.append(.slider(PageView.Slider(
-                        id: base + 1 + Int32(offset),
-                        label: control.title,
-                        maximum: Int(value.maximum),
-                        position: Int(value.current),
-                        enabled: !state.writing,
-                    )))
-                }
-            }
-            if let message = state?.message {
-                rows.append(.text(message, .warning))
-            }
-        }
-        if displays.isEmpty {
-            rows.append(.text("No displays", .secondary))
-        }
-        return PageView.Page(
-            rows: rows,
-            buttons: [PageView.Button(id: Self.calibrate, title: "Calibrate Display…", isDefault: true)],
-        )
-    }
-
     private func create() {
         Self.registerClass()
         handle = "D65".withWide { title in
@@ -211,14 +173,7 @@ final class FlyoutWindow {
         guard let handle, let view else {
             return
         }
-        // Read the hardware controls once per generation, as the Mac's popover does.
-        if loadedGeneration != agent.controlGeneration {
-            loadedGeneration = agent.controlGeneration
-            for row in agent.rows where !row.display.isBuiltin {
-                let display = row.display, correctionAgent = agent
-                Task { await correctionAgent.loadHardwareControls(for: display) }
-            }
-        }
+        readHardwareControls()
         shownRows = agent.rows
         let scaledWidth = view.scale(Self.width)
         var frame = RECT()
@@ -240,27 +195,27 @@ final class FlyoutWindow {
         let size = (width: outer.right - outer.left, height: outer.bottom - outer.top)
         let work = workArea(at: anchor)
         let margin = view.scale(12)
-        var x = min(max(anchor.x - size.width / 2, work.left + margin), work.right - size.width - margin)
-        var y: Int32
-        if anchor.y >= work.bottom {
-            y = work.bottom - size.height - margin
-        } // taskbar at the bottom
-        else if anchor.y <= work.top {
-            y = work.top + margin
-        } // at the top
-        else { // at a side
-            y = min(max(anchor.y - size.height / 2, work.top + margin), work.bottom - size.height - margin)
-            x = anchor.x >= work.right ? work.right - size.width - margin : work.left + margin
-        }
+        let origin = Self.origin(of: size, near: anchor, in: work, margin: margin)
         SetWindowPos(
             handle,
             HWND(bitPattern: -1) /* HWND_TOPMOST */,
-            x,
-            y,
+            origin.x,
+            origin.y,
             size.width,
             size.height,
             UINT(SWP_NOACTIVATE),
         )
+    }
+
+    /// Read the hardware controls once per generation, as the Mac's popover does.
+    private func readHardwareControls() {
+        if loadedGeneration != agent.controlGeneration {
+            loadedGeneration = agent.controlGeneration
+            for row in agent.rows where !row.display.isBuiltin {
+                let display = row.display, correctionAgent = agent
+                Task { await correctionAgent.loadHardwareControls(for: display) }
+            }
+        }
     }
 
     private func workArea(at point: POINT) -> RECT {
@@ -290,40 +245,10 @@ final class FlyoutWindow {
             return 0
 
         case UINT(WM_COMMAND):
-            let id = Int32(wParam & 0xFFFF), event = Int32((wParam >> 16) & 0xFFFF)
-            if id == Int32(IDCANCEL) {
-                close()
-                return 0
-            }
-            if id == Int32(IDOK) || id == Self.calibrate {
-                close()
-                onCalibrate?()
-                return 0
-            }
-            // A row's correction switch is its base id; its sliders follow.
-            guard event == Int32(BN_CLICKED), id >= 1_000, (id - 1_000).isMultiple(of: 10) else {
-                return 0
-            }
-            let row = Int((id - 1_000) / 10)
-            guard shownRows.indices.contains(row), let box = view?.control(id) else {
-                return 0
-            }
-            let checked = SendMessageW(box, UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
-            agent.setEnabled(checked, for: shownRows[row].id)
-            return 0
+            return handleCommand(wParam)
 
         case UINT(WM_HSCROLL):
-            guard let moved = view?.sliderMoved(wParam, lParam), moved.ended, moved.id >= 1_000 else {
-                return 0
-            }
-            let row = Int((moved.id - 1_000) / 10), offset = Int((moved.id - 1_000) % 10) - 1
-            guard shownRows.indices.contains(row), MonitorAdjustment.allCases.indices.contains(offset) else {
-                return 0
-            }
-            let display = shownRows[row].display, control = MonitorAdjustment.allCases[offset], correctionAgent = agent
-            let value = UInt16(clamping: moved.position)
-            Task { await correctionAgent.adjust(control, to: value, for: display) }
-            return 0
+            return handleScroll(wParam, lParam)
 
         case UINT(WM_CTLCOLORSTATIC):
             return view?.colour(wParam, lParam)
@@ -336,6 +261,48 @@ final class FlyoutWindow {
         default:
             return nil
         }
+    }
+
+    /// WM_COMMAND: Esc closes, Return or the button opens a session, and a row's switch turns that
+    /// display's correction on or off.
+    private func handleCommand(_ wParam: WPARAM) -> LRESULT {
+        let id = Int32(wParam & 0xFFFF), event = Int32((wParam >> 16) & 0xFFFF)
+        if id == Int32(IDCANCEL) {
+            close()
+            return 0
+        }
+        if id == Int32(IDOK) || id == Self.calibrate {
+            close()
+            onCalibrate?()
+            return 0
+        }
+        // A row's correction switch is its base id; its sliders follow.
+        guard event == Int32(BN_CLICKED), id >= 1_000, (id - 1_000).isMultiple(of: 10) else {
+            return 0
+        }
+        let row = Int((id - 1_000) / 10)
+        guard shownRows.indices.contains(row), let box = view?.control(id) else {
+            return 0
+        }
+        let checked = SendMessageW(box, UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
+        agent.setEnabled(checked, for: shownRows[row].id)
+        return 0
+    }
+
+    /// WM_HSCROLL: a monitor control's slider moved (the view shows its value); once it comes to rest,
+    /// set that control on its display.
+    private func handleScroll(_ wParam: WPARAM, _ lParam: LPARAM) -> LRESULT {
+        guard let moved = view?.sliderMoved(wParam, lParam), moved.ended, moved.id >= 1_000 else {
+            return 0
+        }
+        let row = Int((moved.id - 1_000) / 10), offset = Int((moved.id - 1_000) % 10) - 1
+        guard shownRows.indices.contains(row), MonitorAdjustment.allCases.indices.contains(offset) else {
+            return 0
+        }
+        let display = shownRows[row].display, control = MonitorAdjustment.allCases[offset], correctionAgent = agent
+        let value = UInt16(clamping: moved.position)
+        Task { await correctionAgent.adjust(control, to: value, for: display) }
+        return 0
     }
 }
 #endif
