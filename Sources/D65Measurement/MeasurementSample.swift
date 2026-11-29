@@ -1,45 +1,6 @@
 import D65Core
 import Foundation
 
-/// One ambient-light reading, already normalised to tristimulus values.
-///
-/// The phone is treated as a probe: it reports XYZ (or the raw channels needed
-/// to derive them), and nothing about the display's correction is decided here.
-public struct MeasurementSample: Codable, Hashable, Sendable {
-    public var xyz: XYZ
-    public var lux: Double
-    /// Raw sensor channels, kept for diagnostics and for per-module calibration.
-    public var channels: [Double]
-    /// CCT as reported by the sensor, if it reports one.
-    public var reportedCCT: Double?
-    public var capturedAt: Date
-    public var deviceModel: String?
-
-    public var chromaticity: Chromaticity? {
-        xyz.chromaticity
-    }
-
-    public var cct: Double? {
-        reportedCCT ?? chromaticity?.correlatedColorTemperature()
-    }
-
-    public init(
-        xyz: XYZ,
-        lux: Double,
-        channels: [Double] = [],
-        reportedCCT: Double? = nil,
-        capturedAt: Date = Date(),
-        deviceModel: String? = nil,
-    ) {
-        self.xyz = xyz
-        self.lux = lux
-        self.channels = channels
-        self.reportedCCT = reportedCCT
-        self.capturedAt = capturedAt
-        self.deviceModel = deviceModel
-    }
-}
-
 /// Something that can produce a stream of measurements — an iPhone probe today,
 /// a colourimeter or a Mac ambient sensor later.
 public protocol MeasurementSource: Sendable {
@@ -142,5 +103,44 @@ public struct MeasurementNormalizer: Sendable {
             }
         }
         return zip(totals, contributors).map { $1 > 0 ? $0 / Double($1) : 0 }
+    }
+}
+
+/// One ambient-light reading, already normalised to tristimulus values.
+///
+/// The phone is treated as a probe: it reports XYZ (or the raw channels needed
+/// to derive them), and nothing about the display's correction is decided here.
+public struct MeasurementSample: Codable, Hashable, Sendable {
+    public var xyz: XYZ
+    public var lux: Double
+    /// Raw sensor channels, kept for diagnostics and for per-module calibration.
+    public var channels: [Double]
+    /// CCT as reported by the sensor, if it reports one.
+    public var reportedCCT: Double?
+    public var capturedAt: Date
+    public var deviceModel: String?
+
+    public var chromaticity: Chromaticity? {
+        xyz.chromaticity
+    }
+
+    public var cct: Double? {
+        reportedCCT ?? chromaticity?.correlatedColorTemperature()
+    }
+
+    public init(
+        xyz: XYZ,
+        lux: Double,
+        channels: [Double] = [],
+        reportedCCT: Double? = nil,
+        capturedAt: Date = Date(),
+        deviceModel: String? = nil,
+    ) {
+        self.xyz = xyz
+        self.lux = lux
+        self.channels = channels
+        self.reportedCCT = reportedCCT
+        self.capturedAt = capturedAt
+        self.deviceModel = deviceModel
     }
 }

@@ -9,6 +9,36 @@ import D65MacRuntime
 import Observation
 import SwiftUI
 
+enum Accessibility {
+    static func announce(_ text: String) {
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue],
+        )
+    }
+}
+
+/// Keep the session window off the display being measured, when there is another one.
+enum SessionWindowPlacement {
+    static let identifier = "session"
+
+    @MainActor
+    static func moveAway(from displayID: UInt32) {
+        guard
+            let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(identifier) == true }),
+            let other = NSScreen.screens.first(where: {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
+                    .uint32Value != displayID
+            })
+        else {
+            return
+        }
+        let frame = other.visibleFrame
+        window.setFrameOrigin(NSPoint(x: frame.midX - window.frame.width / 2, y: frame.midY - window.frame.height / 2))
+    }
+}
+
 /// The Mac shell around `SessionFlow`, which runs one calibration session: Prepare → Connect →
 /// Place → Measure → Review. This builds the Mac probe host, remembers the user's choices, and does
 /// what the flow asks of AppKit (bring the app forward, VoiceOver, keep the window off the display).
@@ -267,35 +297,5 @@ final class SessionModel: ObservableObject {
                 self?.republishFlowChanges()
             }
         }
-    }
-}
-
-enum Accessibility {
-    static func announce(_ text: String) {
-        NSAccessibility.post(
-            element: NSApp as Any,
-            notification: .announcementRequested,
-            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue],
-        )
-    }
-}
-
-/// Keep the session window off the display being measured, when there is another one.
-enum SessionWindowPlacement {
-    static let identifier = "session"
-
-    @MainActor
-    static func moveAway(from displayID: UInt32) {
-        guard
-            let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(identifier) == true }),
-            let other = NSScreen.screens.first(where: {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                    .uint32Value != displayID
-            })
-        else {
-            return
-        }
-        let frame = other.visibleFrame
-        window.setFrameOrigin(NSPoint(x: frame.midX - window.frame.width / 2, y: frame.midY - window.frame.height / 2))
     }
 }

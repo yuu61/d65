@@ -2,6 +2,29 @@ import D65Core
 import D65Display
 import XCTest
 
+private final class MemoryTables: TransferTableBackend, @unchecked Sendable {
+    var snapshot = DisplayTransferSnapshot(
+        displayID: 7,
+        red: [0, 0.1, 0.75],
+        green: [0, 0.2, 0.85],
+        blue: [0, 0.3, 0.95],
+    )
+    var writes = 0
+    var failWrite = false
+
+    func probe() -> DisplayTransferSnapshot {
+        snapshot
+    }
+
+    func restore(_ snapshot: DisplayTransferSnapshot) throws {
+        writes += 1
+        self.snapshot = snapshot
+        if failWrite {
+            throw TransferTransactionError.notStarted
+        }
+    }
+}
+
 @MainActor
 final class TransferTableTransactionTests: XCTestCase {
     func testCumulativeApplicationIsIdempotentAndRestoresExactNonlinearBaseline() async throws {
@@ -44,28 +67,5 @@ final class TransferTableTransactionTests: XCTestCase {
         backend.failWrite = false
         try transaction.restore()
         XCTAssertEqual(backend.snapshot.red, baseline.red)
-    }
-}
-
-private final class MemoryTables: TransferTableBackend, @unchecked Sendable {
-    var snapshot = DisplayTransferSnapshot(
-        displayID: 7,
-        red: [0, 0.1, 0.75],
-        green: [0, 0.2, 0.85],
-        blue: [0, 0.3, 0.95],
-    )
-    var writes = 0
-    var failWrite = false
-
-    func probe() -> DisplayTransferSnapshot {
-        snapshot
-    }
-
-    func restore(_ snapshot: DisplayTransferSnapshot) throws {
-        writes += 1
-        self.snapshot = snapshot
-        if failWrite {
-            throw TransferTransactionError.notStarted
-        }
     }
 }

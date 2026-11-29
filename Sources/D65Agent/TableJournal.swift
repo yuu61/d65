@@ -1,6 +1,62 @@
 import D65Display
 import Foundation
 
+/// A display's transfer table with every change journaled first (see `TableJournal`).
+///
+/// It relies on how `TransferTableTransaction` uses a backend: a capture (`probe`), writes of
+/// tables derived from it, and finally a write of the captured table itself, which restores it.
+public final class JournaledTransferTable: TransferTableBackend, @unchecked Sendable {
+    private let inner: any TransferTableBackend
+    private let identity: String
+    private let journal: TableJournal
+    private let lock = NSLock()
+    private var original: DisplayTransferSnapshot?
+
+    public init(_ inner: any TransferTableBackend, identity: String, journal: TableJournal) {
+        self.inner = inner
+        self.identity = identity
+        self.journal = journal
+    }
+
+    /// The display's original table. When the display still shows what D65 last wrote, that is the
+    /// recorded original, not what is on the screen.
+    public func probe() throws -> DisplayTransferSnapshot {
+        let current = try inner.probe()
+        var captured = current
+        if let entry = journal.entry(for: identity) {
+            if TableJournal.matches(current, entry.written) {
+                captured = entry.original.snapshot(displayID: current.displayID)
+            } else {
+                try? journal.clear(identity: identity)
+            }
+        }
+        lock.withLock { original = captured }
+        return captured
+    }
+
+    public func restore(_ snapshot: DisplayTransferSnapshot) throws {
+        let original = lock.withLock { self.original }
+        if
+            let original, original.red == snapshot.red, original.green == snapshot.green,
+            original.blue == snapshot.blue
+        {
+            try inner.restore(snapshot)
+            // The display is restored; a record left behind reads as superseded next time, so this
+            // must not turn a successful restoration into a reported failure.
+            try? journal.clear(identity: identity)
+        } else {
+            // Write-ahead: if the process dies after the write, the next run still knows the original.
+            let recorded: DisplayTransferSnapshot = if let original {
+                original
+            } else {
+                try inner.probe()
+            }
+            try journal.record(identity: identity, original: recorded, written: snapshot)
+            try inner.restore(snapshot)
+        }
+    }
+}
+
 /// For platforms whose transfer tables outlive the process: Windows keeps a gamma ramp after D65
 /// exits or crashes, so the next run would otherwise capture D65's own correction as the display's
 /// original and apply the correction on top of it.
@@ -127,61 +183,5 @@ public final class TableJournal: @unchecked Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(File(entries: entries)).write(to: url, options: .atomic)
-    }
-}
-
-/// A display's transfer table with every change journaled first (see `TableJournal`).
-///
-/// It relies on how `TransferTableTransaction` uses a backend: a capture (`probe`), writes of
-/// tables derived from it, and finally a write of the captured table itself, which restores it.
-public final class JournaledTransferTable: TransferTableBackend, @unchecked Sendable {
-    private let inner: any TransferTableBackend
-    private let identity: String
-    private let journal: TableJournal
-    private let lock = NSLock()
-    private var original: DisplayTransferSnapshot?
-
-    public init(_ inner: any TransferTableBackend, identity: String, journal: TableJournal) {
-        self.inner = inner
-        self.identity = identity
-        self.journal = journal
-    }
-
-    /// The display's original table. When the display still shows what D65 last wrote, that is the
-    /// recorded original, not what is on the screen.
-    public func probe() throws -> DisplayTransferSnapshot {
-        let current = try inner.probe()
-        var captured = current
-        if let entry = journal.entry(for: identity) {
-            if TableJournal.matches(current, entry.written) {
-                captured = entry.original.snapshot(displayID: current.displayID)
-            } else {
-                try? journal.clear(identity: identity)
-            }
-        }
-        lock.withLock { original = captured }
-        return captured
-    }
-
-    public func restore(_ snapshot: DisplayTransferSnapshot) throws {
-        let original = lock.withLock { self.original }
-        if
-            let original, original.red == snapshot.red, original.green == snapshot.green,
-            original.blue == snapshot.blue
-        {
-            try inner.restore(snapshot)
-            // The display is restored; a record left behind reads as superseded next time, so this
-            // must not turn a successful restoration into a reported failure.
-            try? journal.clear(identity: identity)
-        } else {
-            // Write-ahead: if the process dies after the write, the next run still knows the original.
-            let recorded: DisplayTransferSnapshot = if let original {
-                original
-            } else {
-                try inner.probe()
-            }
-            try journal.record(identity: identity, original: recorded, written: snapshot)
-            try inner.restore(snapshot)
-        }
     }
 }

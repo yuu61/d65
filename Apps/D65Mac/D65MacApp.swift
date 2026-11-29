@@ -2,50 +2,6 @@ import AppKit
 import D65MacRuntime
 import SwiftUI
 
-@main
-struct D65MacApp: App {
-    @NSApplicationDelegateAdaptor(D65AppDelegate.self) private var delegate
-    @StateObject private var agent: AgentModel
-    @StateObject private var session: SessionModel
-
-    var body: some Scene {
-        MenuBarExtra(isInserted: .constant(!Showcase.isActive)) {
-            MenuPanel(agent: agent)
-                .onAppear {
-                    delegate.agent = agent
-                    delegate.session = session
-                }
-        } label: {
-            Image(systemName: agent.menuBarSymbol)
-                .accessibilityLabel("D65")
-        }
-        .menuBarExtraStyle(.window)
-
-        Window("Calibrate", id: SessionWindowPlacement.identifier) {
-            SessionWindow(session: session)
-                .onAppear {
-                    delegate.agent = agent
-                    delegate.session = session
-                    session.reloadDisplays()
-                }
-        }
-        .windowResizability(.contentSize)
-        .defaultPosition(.center)
-
-        Settings {
-            SettingsView(agent: agent)
-        }
-    }
-
-    init() {
-        let agent = AgentModel(holdsDisplays: !Showcase.isActive)
-        _agent = StateObject(wrappedValue: agent)
-        let session = SessionModel(agent: agent)
-        _session = StateObject(wrappedValue: session)
-        Showcase.models = (agent, session)
-    }
-}
-
 @MainActor
 final class D65AppDelegate: NSObject, NSApplicationDelegate {
     weak var agent: AgentModel?
@@ -230,5 +186,49 @@ private struct SessionWindow: View {
         SessionView(model: session)
             .onAppear { session.onClose = { dismissWindow(id: SessionWindowPlacement.identifier) } }
             .onDisappear { Task { await session.shutdown() } }
+    }
+}
+
+@main
+struct D65MacApp: App {
+    @NSApplicationDelegateAdaptor(D65AppDelegate.self) private var delegate
+    @StateObject private var agent: AgentModel
+    @StateObject private var session: SessionModel
+
+    var body: some Scene {
+        MenuBarExtra(isInserted: .constant(!Showcase.isActive)) {
+            MenuPanel(agent: agent)
+                .onAppear {
+                    delegate.agent = agent
+                    delegate.session = session
+                }
+        } label: {
+            Image(systemName: agent.menuBarSymbol)
+                .accessibilityLabel("D65")
+        }
+        .menuBarExtraStyle(.window)
+
+        Window("Calibrate", id: SessionWindowPlacement.identifier) {
+            SessionWindow(session: session)
+                .onAppear {
+                    delegate.agent = agent
+                    delegate.session = session
+                    session.reloadDisplays()
+                }
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
+        Settings {
+            SettingsView(agent: agent)
+        }
+    }
+
+    init() {
+        let agent = AgentModel(holdsDisplays: !Showcase.isActive)
+        _agent = StateObject(wrappedValue: agent)
+        let session = SessionModel(agent: agent)
+        _session = StateObject(wrappedValue: session)
+        Showcase.models = (agent, session)
     }
 }

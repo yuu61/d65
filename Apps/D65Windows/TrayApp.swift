@@ -10,6 +10,34 @@ import Foundation
 import Observation
 import WinSDK
 
+/// The per-user Run key, which starts the app at sign-in.
+enum StartAtSignIn {
+    private static let key = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    private static let name = "D65"
+
+    static var isEnabled: Bool {
+        key.withWide { key in
+            name.withWide { name in
+                RegGetValueW(Registry.currentUser, key, name, DWORD(0x0000_0002) /* RRF_RT_REG_SZ */, nil, nil, nil)
+            }
+        } == ERROR_SUCCESS
+    }
+
+    static func set(_ enabled: Bool, executable: String) {
+        _ = key.withWide { key in
+            name.withWide { name in
+                if enabled {
+                    let value = wide("\"\(executable)\"")
+                    return value.withUnsafeBytes {
+                        RegSetKeyValueW(Registry.currentUser, key, name, DWORD(REG_SZ), $0.baseAddress, DWORD($0.count))
+                    }
+                }
+                return RegDeleteKeyValueW(Registry.currentUser, key, name)
+            }
+        }
+    }
+}
+
 /// The Windows shell around `CorrectionAgent`, the counterpart of the Mac's `AgentModel`: a tray
 /// icon and its menu, and the window messages that drive the agent. The agent holds each display's
 /// kept correction, puts back what an earlier run left on a display (Windows keeps a ramp after the
@@ -571,34 +599,6 @@ final class TrayApp {
 
         case .unknown:
             break
-        }
-    }
-}
-
-/// The per-user Run key, which starts the app at sign-in.
-enum StartAtSignIn {
-    private static let key = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-    private static let name = "D65"
-
-    static var isEnabled: Bool {
-        key.withWide { key in
-            name.withWide { name in
-                RegGetValueW(Registry.currentUser, key, name, DWORD(0x0000_0002) /* RRF_RT_REG_SZ */, nil, nil, nil)
-            }
-        } == ERROR_SUCCESS
-    }
-
-    static func set(_ enabled: Bool, executable: String) {
-        _ = key.withWide { key in
-            name.withWide { name in
-                if enabled {
-                    let value = wide("\"\(executable)\"")
-                    return value.withUnsafeBytes {
-                        RegSetKeyValueW(Registry.currentUser, key, name, DWORD(REG_SZ), $0.baseAddress, DWORD($0.count))
-                    }
-                }
-                return RegDeleteKeyValueW(Registry.currentUser, key, name)
-            }
         }
     }
 }

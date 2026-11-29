@@ -3,77 +3,6 @@ import D65Link
 import D65ProbeSupport
 import SwiftUI
 
-@main
-struct D65ProbeApp: App {
-    @StateObject private var model = ProbeModel()
-    @Environment(\.scenePhase) private var scenePhase
-
-    var body: some Scene {
-        WindowGroup {
-            ProbeView(model: model)
-                .onAppear {
-                    #if DEBUG
-                    let arguments = ProcessInfo.processInfo.arguments
-                    // Showcase, demo, recording and haptic-check runs never call start(), which is what
-                    // normally holds the screen on; keep it on so a capture or test isn't cut by auto-lock.
-                    if
-                        arguments
-                            .contains(where: {
-                                ["-showcase", "-demo", "-record", "-hapticCheck", "-sensorCheck"].contains($0)
-                            })
-                    {
-                        UIApplication.shared.isIdleTimerDisabled = true
-                    }
-                    if let index = arguments.firstIndex(of: "-showcase"), index + 1 < arguments.count {
-                        model.showcase(arguments[index + 1])
-                        return
-                    }
-                    if arguments.contains("-hapticCheck") {
-                        model.hapticCheck()
-                        return
-                    }
-                    #if !targetEnvironment(simulator)
-                    if arguments.contains("-sensorCheck") {
-                        SensorCheck.run()
-                        return
-                    }
-                    #endif
-                    if
-                        let index = arguments.firstIndex(of: "-record"), index + 2 < arguments.count,
-                        let seconds = Double(arguments[index + 1])
-                    {
-                        DemoRecorder.start(seconds: seconds, name: arguments[index + 2])
-                    }
-                    if let index = arguments.firstIndex(of: "-demo") {
-                        let part = index + 1 < arguments.count ? arguments[index + 1] : ""
-                        model.startDemo(guide: part != "session", session: part != "guide")
-                        return
-                    }
-                    #endif
-                    if ProbeModel.hasSeenGuide {
-                        model.start()
-                    } else {
-                        model.showingGuide = true
-                    }
-                }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        model.didBecomeActive()
-                    } else {
-                        model.didLeaveForeground()
-                    }
-                    if phase == .background {
-                        model.didEnterBackground()
-                    }
-                }
-                .onDisappear { model.stop() }
-                #if DEBUG
-                .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("-light") ? .light : nil)
-                #endif
-        }
-    }
-}
-
 /// Same visual language as the Mac: neutral surfaces, one accent, the ring-and-dot mark.
 enum ProbeTheme {
     static let accent = Color(UIColor {
@@ -483,12 +412,6 @@ private struct Message<Actions: View>: View {
     }
 }
 
-extension Message where Actions == EmptyView {
-    init(mark: ProbeMark.Mode, title: String, text: String, busy: Bool = false) {
-        self.init(mark: mark, title: title, text: text, busy: busy) { EmptyView() }
-    }
-}
-
 /// Barely visible: the screen is at 1 % brightness and pressed against the monitor.
 private struct DimMessage: View {
     let title: String
@@ -622,5 +545,82 @@ private struct ResultCount: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: "ΔE from %.1f to %.1f", before, after))
         .onAppear { withAnimation(Motion.change(reduceMotion).map { $0.delay(0.25) }) { shown = after } }
+    }
+}
+
+@main
+struct D65ProbeApp: App {
+    @StateObject private var model = ProbeModel()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            ProbeView(model: model)
+                .onAppear {
+                    #if DEBUG
+                    let arguments = ProcessInfo.processInfo.arguments
+                    // Showcase, demo, recording and haptic-check runs never call start(), which is what
+                    // normally holds the screen on; keep it on so a capture or test isn't cut by auto-lock.
+                    if
+                        arguments
+                            .contains(where: {
+                                ["-showcase", "-demo", "-record", "-hapticCheck", "-sensorCheck"].contains($0)
+                            })
+                    {
+                        UIApplication.shared.isIdleTimerDisabled = true
+                    }
+                    if let index = arguments.firstIndex(of: "-showcase"), index + 1 < arguments.count {
+                        model.showcase(arguments[index + 1])
+                        return
+                    }
+                    if arguments.contains("-hapticCheck") {
+                        model.hapticCheck()
+                        return
+                    }
+                    #if !targetEnvironment(simulator)
+                    if arguments.contains("-sensorCheck") {
+                        SensorCheck.run()
+                        return
+                    }
+                    #endif
+                    if
+                        let index = arguments.firstIndex(of: "-record"), index + 2 < arguments.count,
+                        let seconds = Double(arguments[index + 1])
+                    {
+                        DemoRecorder.start(seconds: seconds, name: arguments[index + 2])
+                    }
+                    if let index = arguments.firstIndex(of: "-demo") {
+                        let part = index + 1 < arguments.count ? arguments[index + 1] : ""
+                        model.startDemo(guide: part != "session", session: part != "guide")
+                        return
+                    }
+                    #endif
+                    if ProbeModel.hasSeenGuide {
+                        model.start()
+                    } else {
+                        model.showingGuide = true
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        model.didBecomeActive()
+                    } else {
+                        model.didLeaveForeground()
+                    }
+                    if phase == .background {
+                        model.didEnterBackground()
+                    }
+                }
+                .onDisappear { model.stop() }
+                #if DEBUG
+                .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("-light") ? .light : nil)
+                #endif
+        }
+    }
+}
+
+extension Message where Actions == EmptyView {
+    init(mark: ProbeMark.Mode, title: String, text: String, busy: Bool = false) {
+        self.init(mark: mark, title: title, text: text, busy: busy) { EmptyView() }
     }
 }

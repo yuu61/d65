@@ -4,84 +4,6 @@ import D65WindowsRuntime
 import Foundation
 import WinSDK
 
-/// The notification-area icon: the Mac menu bar's ring, drawn for the taskbar's light or dark theme.
-@MainActor
-final class TrayIcon {
-    /// Sent to the owner window for clicks on the icon.
-    static let callbackMessage = UINT(WM_APP + 1)
-
-    private static let identifier: UINT = 1
-
-    private(set) var summary: AgentSummary = .idle
-    private(set) var tip = "D65"
-
-    private let window: HWND
-    private var icon: HICON?
-    private var added = false
-
-    init(window: HWND) {
-        self.window = window
-    }
-
-    /// Copy `text` into a fixed WCHAR array, truncated to fit with its NUL.
-    private static func copy(_ text: String, into tuple: inout some Any) {
-        withUnsafeMutableBytes(of: &tuple) { raw in
-            let units = raw.bindMemory(to: UInt16.self)
-            let characters = Array(text.utf16.prefix(units.count - 1))
-            for index in characters.indices {
-                units[index] = characters[index]
-            }
-            units[characters.count] = 0
-        }
-    }
-
-    /// Add the icon, or add it again after Explorer restarted (the "TaskbarCreated" message).
-    func show() {
-        added = false
-        update(summary: summary, tip: tip)
-    }
-
-    func update(summary: AgentSummary, tip: String) {
-        self.summary = summary
-        self.tip = tip
-        let newIcon = TrayGlyph.icon(for: summary)
-        var data = notifyData()
-        // NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
-        data.uFlags = UINT(0x1 | 0x2 | 0x4 | 0x80)
-        data.uCallbackMessage = Self.callbackMessage
-        data.hIcon = newIcon
-        Self.copy(tip, into: &data.szTip)
-        if added {
-            Shell_NotifyIconW(DWORD(NIM_MODIFY), &data)
-        } else if Shell_NotifyIconW(DWORD(NIM_ADD), &data) {
-            added = true
-            data.uVersion = UINT(NOTIFYICON_VERSION_4)
-            Shell_NotifyIconW(DWORD(NIM_SETVERSION), &data)
-        }
-        if let icon {
-            DestroyIcon(icon)
-        }
-        icon = newIcon
-    }
-
-    func remove() {
-        guard added else {
-            return
-        }
-        var data = notifyData()
-        Shell_NotifyIconW(DWORD(NIM_DELETE), &data)
-        added = false
-    }
-
-    private func notifyData() -> NOTIFYICONDATAW {
-        var data = NOTIFYICONDATAW()
-        data.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
-        data.hWnd = window
-        data.uID = Self.identifier
-        return data
-    }
-}
-
 /// The ring-and-dot mark at tray size, computed per pixel with 4×4 supersampling (GDI shapes have
 /// no anti-aliasing). Idle is a ring; holding fills its centre; stale dots the ring; an error adds
 /// an exclamation mark. Ink is white on a dark taskbar and near-black on a light one.
@@ -200,5 +122,83 @@ enum TrayGlyph {
 enum Registry {
     /// HKEY_CURRENT_USER, which C defines as the sign-extended constant 0x80000001.
     static let currentUser = HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0001)))
+}
+
+/// The notification-area icon: the Mac menu bar's ring, drawn for the taskbar's light or dark theme.
+@MainActor
+final class TrayIcon {
+    /// Sent to the owner window for clicks on the icon.
+    static let callbackMessage = UINT(WM_APP + 1)
+
+    private static let identifier: UINT = 1
+
+    private(set) var summary: AgentSummary = .idle
+    private(set) var tip = "D65"
+
+    private let window: HWND
+    private var icon: HICON?
+    private var added = false
+
+    init(window: HWND) {
+        self.window = window
+    }
+
+    /// Copy `text` into a fixed WCHAR array, truncated to fit with its NUL.
+    private static func copy(_ text: String, into tuple: inout some Any) {
+        withUnsafeMutableBytes(of: &tuple) { raw in
+            let units = raw.bindMemory(to: UInt16.self)
+            let characters = Array(text.utf16.prefix(units.count - 1))
+            for index in characters.indices {
+                units[index] = characters[index]
+            }
+            units[characters.count] = 0
+        }
+    }
+
+    /// Add the icon, or add it again after Explorer restarted (the "TaskbarCreated" message).
+    func show() {
+        added = false
+        update(summary: summary, tip: tip)
+    }
+
+    func update(summary: AgentSummary, tip: String) {
+        self.summary = summary
+        self.tip = tip
+        let newIcon = TrayGlyph.icon(for: summary)
+        var data = notifyData()
+        // NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
+        data.uFlags = UINT(0x1 | 0x2 | 0x4 | 0x80)
+        data.uCallbackMessage = Self.callbackMessage
+        data.hIcon = newIcon
+        Self.copy(tip, into: &data.szTip)
+        if added {
+            Shell_NotifyIconW(DWORD(NIM_MODIFY), &data)
+        } else if Shell_NotifyIconW(DWORD(NIM_ADD), &data) {
+            added = true
+            data.uVersion = UINT(NOTIFYICON_VERSION_4)
+            Shell_NotifyIconW(DWORD(NIM_SETVERSION), &data)
+        }
+        if let icon {
+            DestroyIcon(icon)
+        }
+        icon = newIcon
+    }
+
+    func remove() {
+        guard added else {
+            return
+        }
+        var data = notifyData()
+        Shell_NotifyIconW(DWORD(NIM_DELETE), &data)
+        added = false
+    }
+
+    private func notifyData() -> NOTIFYICONDATAW {
+        var data = NOTIFYICONDATAW()
+        data.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
+        data.hWnd = window
+        data.uID = Self.identifier
+        return data
+    }
 }
 #endif

@@ -75,6 +75,32 @@ public struct DepthPixel: Sendable {
     }
 }
 
+/// Retains the block through asynchronous capture shutdown and an ALS settling interval.
+public struct AlignmentSamplingGate: Sendable {
+    public private(set) var awaitingCameraStop = false
+
+    private var resumeAt: Date?
+
+    public init() {}
+
+    public mutating func begin() {
+        awaitingCameraStop = true
+        resumeAt = nil
+    }
+
+    public mutating func cameraDidStop(at now: Date) {
+        awaitingCameraStop = false
+        resumeAt = now.addingTimeInterval(0.5)
+    }
+
+    public func permitsColourSample(at now: Date) -> Bool {
+        guard !awaitingCameraStop else {
+            return false
+        }
+        return resumeAt.map { now >= $0 } ?? true
+    }
+}
+
 /// Plane fit over a central depth ROI. Heuristic quality gates are not a sensor-accuracy guarantee.
 public enum DepthAlignmentEstimator {
     public static func estimate(_ pixels: [DepthPixel], intrinsics k: DepthCameraIntrinsics) -> DepthAlignmentReading {
@@ -136,31 +162,5 @@ public enum DepthAlignmentEstimator {
             residualMeters: residual,
             message: "Approximate surface geometry only; finish placement by contact.",
         )
-    }
-}
-
-/// Retains the block through asynchronous capture shutdown and an ALS settling interval.
-public struct AlignmentSamplingGate: Sendable {
-    public private(set) var awaitingCameraStop = false
-
-    private var resumeAt: Date?
-
-    public init() {}
-
-    public mutating func begin() {
-        awaitingCameraStop = true
-        resumeAt = nil
-    }
-
-    public mutating func cameraDidStop(at now: Date) {
-        awaitingCameraStop = false
-        resumeAt = now.addingTimeInterval(0.5)
-    }
-
-    public func permitsColourSample(at now: Date) -> Bool {
-        guard !awaitingCameraStop else {
-            return false
-        }
-        return resumeAt.map { now >= $0 } ?? true
     }
 }

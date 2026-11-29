@@ -1,5 +1,20 @@
 import Foundation
 
+/// A requested blend is distinct from the effective gains consumed by all adapters.
+public struct CorrectionRequest: Codable, Hashable, Sendable {
+    public var gains: RGBGains
+    public var alpha: Double
+
+    public init(gains: RGBGains, alpha: Double = 1) {
+        self.gains = gains
+        self.alpha = alpha
+    }
+
+    public func resolved() -> RGBGains {
+        gains.blended(alpha: alpha)
+    }
+}
+
 /// Resolved linear-light channel gains. Blending is resolved before output or prediction.
 public struct RGBGains: Codable, Hashable, Sendable {
     public static let identity = Self(r: 1, g: 1, b: 1)
@@ -56,20 +71,5 @@ public struct RGBGains: Codable, Hashable, Sendable {
 
     private func clampPositive(_ value: Double) -> Double {
         min(max(value, 1e-4), 1)
-    }
-}
-
-/// A requested blend is distinct from the effective gains consumed by all adapters.
-public struct CorrectionRequest: Codable, Hashable, Sendable {
-    public var gains: RGBGains
-    public var alpha: Double
-
-    public init(gains: RGBGains, alpha: Double = 1) {
-        self.gains = gains
-        self.alpha = alpha
-    }
-
-    public func resolved() -> RGBGains {
-        gains.blended(alpha: alpha)
     }
 }

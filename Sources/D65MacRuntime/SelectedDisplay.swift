@@ -7,6 +7,62 @@ import D65Core
 import D65Display
 import Foundation
 
+@MainActor
+public enum DisplayDirectory {
+    /// Every online display with what the UI needs to choose and label it.
+    public static func online() -> [DisplayInfo] {
+        NSScreen.screens.compactMap { screen in
+            guard
+                let id = screen.displayID,
+                let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()
+            else {
+                return nil
+            }
+            let mode = CGDisplayCopyDisplayMode(id)
+            return DisplayInfo(
+                id: id,
+                identity: CFUUIDCreateString(nil, uuid)! as String,
+                name: screen.localizedName,
+                isBuiltin: CGDisplayIsBuiltin(id) != 0,
+                width: mode?.pixelWidth ?? 0,
+                height: mode?.pixelHeight ?? 0,
+                refreshRate: mode?.refreshRate ?? 0,
+            )
+        }
+    }
+
+    public static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? {
+        DisplayInfo.preferred(in: displays)
+    }
+
+    /// Guarded settings that could be read, for display. Empty when DDC is unavailable for this display.
+    nonisolated public static func monitorSettings(displayID: UInt32) -> [String: UInt16] {
+        guard case let .values(values) = monitorReading(displayID: displayID) else {
+            return [:]
+        }
+        return values.compactMapValues { $0 }
+    }
+
+    /// Read every guarded setting through the display's shared, serialized endpoint.
+    /// Blocking (tens to hundreds of milliseconds per read): call off the main thread.
+    nonisolated public static func monitorReading(displayID: UInt32) -> MonitorReading {
+        guard let ddc = DDCDisplay.matching(displayID: displayID) else {
+            return .unreachable
+        }
+        var values: [String: UInt16?] = [:]
+        for (name, code) in MCCS.guardedSettings {
+            values[name] = .some(ddc.read(code)?.current)
+        }
+        // A monitor that answered nothing at all is unreachable, not merely missing settings.
+        return values.values.allSatisfy { $0 == nil } ? .unreachable : .values(values)
+    }
+
+    /// Ask for fresh EDID matches, e.g. after wake, when DDC endpoints may have been rebuilt.
+    nonisolated public static func refreshMonitorControl() {
+        DDCRegistry.shared.invalidate()
+    }
+}
+
 /// All adapters share this selection. DDC is unavailable unless its EDID matches uniquely.
 @MainActor
 public final class SelectedDisplay: CalibrationDisplay {
@@ -90,62 +146,6 @@ public final class SelectedDisplay: CalibrationDisplay {
         guard ddc.write(code, value: value) else {
             throw CalibrationError.writeFailed(code)
         }
-    }
-}
-
-@MainActor
-public enum DisplayDirectory {
-    /// Every online display with what the UI needs to choose and label it.
-    public static func online() -> [DisplayInfo] {
-        NSScreen.screens.compactMap { screen in
-            guard
-                let id = screen.displayID,
-                let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()
-            else {
-                return nil
-            }
-            let mode = CGDisplayCopyDisplayMode(id)
-            return DisplayInfo(
-                id: id,
-                identity: CFUUIDCreateString(nil, uuid)! as String,
-                name: screen.localizedName,
-                isBuiltin: CGDisplayIsBuiltin(id) != 0,
-                width: mode?.pixelWidth ?? 0,
-                height: mode?.pixelHeight ?? 0,
-                refreshRate: mode?.refreshRate ?? 0,
-            )
-        }
-    }
-
-    public static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? {
-        DisplayInfo.preferred(in: displays)
-    }
-
-    /// Guarded settings that could be read, for display. Empty when DDC is unavailable for this display.
-    nonisolated public static func monitorSettings(displayID: UInt32) -> [String: UInt16] {
-        guard case let .values(values) = monitorReading(displayID: displayID) else {
-            return [:]
-        }
-        return values.compactMapValues { $0 }
-    }
-
-    /// Read every guarded setting through the display's shared, serialized endpoint.
-    /// Blocking (tens to hundreds of milliseconds per read): call off the main thread.
-    nonisolated public static func monitorReading(displayID: UInt32) -> MonitorReading {
-        guard let ddc = DDCDisplay.matching(displayID: displayID) else {
-            return .unreachable
-        }
-        var values: [String: UInt16?] = [:]
-        for (name, code) in MCCS.guardedSettings {
-            values[name] = .some(ddc.read(code)?.current)
-        }
-        // A monitor that answered nothing at all is unreachable, not merely missing settings.
-        return values.values.allSatisfy { $0 == nil } ? .unreachable : .values(values)
-    }
-
-    /// Ask for fresh EDID matches, e.g. after wake, when DDC endpoints may have been rebuilt.
-    nonisolated public static func refreshMonitorControl() {
-        DDCRegistry.shared.invalidate()
     }
 }
 

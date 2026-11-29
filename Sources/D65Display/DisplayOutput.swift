@@ -1,15 +1,6 @@
 import D65Core
 import Foundation
 
-/// Applies a correction to the display output.
-///
-/// Implementations are responsible for the transport (render-server matrix,
-/// ICC profile, DDC/CI), never for the colour maths.
-public protocol DisplayOutput: Sendable {
-    func apply(_ gains: RGBGains) throws
-    func reset() throws
-}
-
 /// A platform transfer-table call that failed, with the platform's error code. Any failed write may
 /// have changed the display partly, so the engine treats it as an output failure and restores.
 public enum DisplayOutputError: Error, Equatable {
@@ -102,4 +93,13 @@ public struct DisplayTransferSnapshot: Sendable {
         self.green = green
         self.blue = blue
     }
+}
+
+/// Applies a correction to the display output.
+///
+/// Implementations are responsible for the transport (render-server matrix,
+/// ICC profile, DDC/CI), never for the colour maths.
+public protocol DisplayOutput: Sendable {
+    func apply(_ gains: RGBGains) throws
+    func reset() throws
 }

@@ -1,5 +1,29 @@
 import Foundation
 
+/// The colour-matching functions a set of XYZ values was computed with. Values from different
+/// observers must not be compared, so a measurement's observer travels with it.
+public enum Observer: String, Codable, Sendable, CaseIterable {
+    case cie1931TwoDegree = "CIE 1931 2°"
+    case cie2015TwoDegree = "CIE 2015 2°"
+    case cie2015TenDegree = "CIE 2015 10°"
+
+    /// D65 integrated against this observer's CMFs. CIE 2015 uses the bundled official 1 nm
+    /// tables over 390...830 nm; 1931 retains the existing rounded sRGB/Rec.709 reference.
+    /// Loading invalid/missing CIE resources returns nil, never another observer's white.
+    public var d65: Chromaticity? {
+        switch self {
+        case .cie1931TwoDegree:
+            .d65
+
+        case .cie2015TwoDegree:
+            CIESpectralData.twoDegreeD65?.chromaticity
+
+        case .cie2015TenDegree:
+            CIESpectralData.tenDegreeD65?.chromaticity
+        }
+    }
+}
+
 /// How far a measured white is from the target, compared at equal luminance so the result does not
 /// depend on probe distance or exposure.
 public enum WhiteErrorMetric: String, Codable, Sendable, CaseIterable {
@@ -44,30 +68,6 @@ public enum WhiteErrorMetric: String, Codable, Sendable, CaseIterable {
             var conditions = CAM16.ViewingConditions.displayD65
             conditions.white = target.xyz(luminance: 100)
             return CAM16.deltaE(white.scaled(by: 100 / white.y), target.xyz(luminance: 100), in: conditions)
-        }
-    }
-}
-
-/// The colour-matching functions a set of XYZ values was computed with. Values from different
-/// observers must not be compared, so a measurement's observer travels with it.
-public enum Observer: String, Codable, Sendable, CaseIterable {
-    case cie1931TwoDegree = "CIE 1931 2°"
-    case cie2015TwoDegree = "CIE 2015 2°"
-    case cie2015TenDegree = "CIE 2015 10°"
-
-    /// D65 integrated against this observer's CMFs. CIE 2015 uses the bundled official 1 nm
-    /// tables over 390...830 nm; 1931 retains the existing rounded sRGB/Rec.709 reference.
-    /// Loading invalid/missing CIE resources returns nil, never another observer's white.
-    public var d65: Chromaticity? {
-        switch self {
-        case .cie1931TwoDegree:
-            .d65
-
-        case .cie2015TwoDegree:
-            CIESpectralData.twoDegreeD65?.chromaticity
-
-        case .cie2015TenDegree:
-            CIESpectralData.tenDegreeD65?.chromaticity
         }
     }
 }

@@ -4,6 +4,110 @@ import D65Calibration
 import D65Host
 import Foundation
 
+final class OverlayWindow: NSWindow {
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override var canBecomeMain: Bool {
+        true
+    }
+
+    var onKey: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if onKey?(event) != true {
+            super.keyDown(with: event)
+        }
+    }
+}
+
+final class OverlayView: NSView {
+    override var isOpaque: Bool {
+        true
+    }
+
+    var fill: NSColor = .black
+    var luminance: Double = 0
+    var outline: CGSize?
+    var hint: String?
+    var footer: String?
+    var fraction: Double?
+
+    override func draw(_: NSRect) {
+        fill.setFill()
+        bounds.fill()
+        // Guidance ink stays low-contrast and is only drawn at the edges or around the outline.
+        let ink = luminance > 0.5 ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.32)
+        if let outline {
+            let rect = NSRect(
+                x: bounds.midX - outline.width / 2,
+                y: bounds.midY - outline.height / 2,
+                width: outline.width,
+                height: outline.height,
+            )
+            let path = NSBezierPath(roundedRect: rect, xRadius: outline.width * 0.16, yRadius: outline.width * 0.16)
+            path.lineWidth = 2
+            path.setLineDash([8, 6], count: 2, phase: 0)
+            ink.setStroke()
+            path.stroke()
+            let sensor = NSRect(
+                x: rect.midX - outline.width * 0.15,
+                y: rect.maxY - outline.height * 0.06,
+                width: outline.width * 0.3,
+                height: max(4, outline.height * 0.018),
+            )
+            ink.setFill()
+            NSBezierPath(roundedRect: sensor, xRadius: 3, yRadius: 3).fill()
+            draw(
+                "Top edge here — sensor",
+                at: NSPoint(x: rect.midX, y: rect.maxY + 14),
+                size: 13,
+                color: ink,
+                centered: true,
+            )
+        }
+        if let hint {
+            draw(
+                hint,
+                at: NSPoint(x: bounds.midX, y: bounds.maxY - bounds.height * 0.1),
+                size: 22,
+                color: ink,
+                centered: true,
+                weight: .semibold,
+            )
+        }
+        if let footer {
+            let strip = NSRect(x: 24, y: 18, width: bounds.width - 48, height: 18)
+            draw(footer, at: NSPoint(x: strip.minX, y: strip.minY + 10), size: 12, color: ink, centered: false)
+            if let fraction {
+                let track = NSRect(x: strip.minX, y: strip.minY - 4, width: strip.width, height: 2)
+                ink.withAlphaComponent(0.25).setFill()
+                track.fill()
+                ink.setFill()
+                NSRect(x: track.minX, y: track.minY, width: track.width * min(1, max(0, fraction)), height: 2).fill()
+            }
+        }
+    }
+
+    private func draw(
+        _ text: String,
+        at point: NSPoint,
+        size: CGFloat,
+        color: NSColor,
+        centered: Bool,
+        weight: NSFont.Weight = .regular,
+    ) {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: size, weight: weight),
+            .foregroundColor: color,
+        ]
+        let string = NSAttributedString(string: text, attributes: attributes)
+        let width = string.size().width
+        string.draw(at: NSPoint(x: centered ? point.x - width / 2 : point.x, y: point.y - string.size().height / 2))
+    }
+}
+
 /// Full-screen patches on the target display. It takes key focus so Esc always ends a session,
 /// hides the cursor, and keeps its guidance in a strip at the bottom edge, away from the sensor.
 @MainActor
@@ -120,110 +224,6 @@ final class ScreenPatchPresenter: HostOverlay {
             cursorHidden = true
         }
         return v
-    }
-}
-
-final class OverlayWindow: NSWindow {
-    override var canBecomeKey: Bool {
-        true
-    }
-
-    override var canBecomeMain: Bool {
-        true
-    }
-
-    var onKey: ((NSEvent) -> Bool)?
-
-    override func keyDown(with event: NSEvent) {
-        if onKey?(event) != true {
-            super.keyDown(with: event)
-        }
-    }
-}
-
-final class OverlayView: NSView {
-    override var isOpaque: Bool {
-        true
-    }
-
-    var fill: NSColor = .black
-    var luminance: Double = 0
-    var outline: CGSize?
-    var hint: String?
-    var footer: String?
-    var fraction: Double?
-
-    override func draw(_: NSRect) {
-        fill.setFill()
-        bounds.fill()
-        // Guidance ink stays low-contrast and is only drawn at the edges or around the outline.
-        let ink = luminance > 0.5 ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.32)
-        if let outline {
-            let rect = NSRect(
-                x: bounds.midX - outline.width / 2,
-                y: bounds.midY - outline.height / 2,
-                width: outline.width,
-                height: outline.height,
-            )
-            let path = NSBezierPath(roundedRect: rect, xRadius: outline.width * 0.16, yRadius: outline.width * 0.16)
-            path.lineWidth = 2
-            path.setLineDash([8, 6], count: 2, phase: 0)
-            ink.setStroke()
-            path.stroke()
-            let sensor = NSRect(
-                x: rect.midX - outline.width * 0.15,
-                y: rect.maxY - outline.height * 0.06,
-                width: outline.width * 0.3,
-                height: max(4, outline.height * 0.018),
-            )
-            ink.setFill()
-            NSBezierPath(roundedRect: sensor, xRadius: 3, yRadius: 3).fill()
-            draw(
-                "Top edge here — sensor",
-                at: NSPoint(x: rect.midX, y: rect.maxY + 14),
-                size: 13,
-                color: ink,
-                centered: true,
-            )
-        }
-        if let hint {
-            draw(
-                hint,
-                at: NSPoint(x: bounds.midX, y: bounds.maxY - bounds.height * 0.1),
-                size: 22,
-                color: ink,
-                centered: true,
-                weight: .semibold,
-            )
-        }
-        if let footer {
-            let strip = NSRect(x: 24, y: 18, width: bounds.width - 48, height: 18)
-            draw(footer, at: NSPoint(x: strip.minX, y: strip.minY + 10), size: 12, color: ink, centered: false)
-            if let fraction {
-                let track = NSRect(x: strip.minX, y: strip.minY - 4, width: strip.width, height: 2)
-                ink.withAlphaComponent(0.25).setFill()
-                track.fill()
-                ink.setFill()
-                NSRect(x: track.minX, y: track.minY, width: track.width * min(1, max(0, fraction)), height: 2).fill()
-            }
-        }
-    }
-
-    private func draw(
-        _ text: String,
-        at point: NSPoint,
-        size: CGFloat,
-        color: NSColor,
-        centered: Bool,
-        weight: NSFont.Weight = .regular,
-    ) {
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: size, weight: weight),
-            .foregroundColor: color,
-        ]
-        let string = NSAttributedString(string: text, attributes: attributes)
-        let width = string.size().width
-        string.draw(at: NSPoint(x: centered ? point.x - width / 2 : point.x, y: point.y - string.size().height / 2))
     }
 }
 

@@ -4,43 +4,6 @@ import D65Measurement
 import Foundation
 import os
 
-/// The iPhone's ambient-light sensor, read through the private IOHID event system.
-///
-/// This is not public API, which is why the probe is sideload-only. IOKit is opened with `dlopen` and
-/// each function resolved with `dlsym`: no private headers, no link-time dependency, and a missing
-/// symbol is reported instead of crashing. The monitor client is restricted to the built-in
-/// ambient-light service (Apple vendor page 0xFF00, usage 4) before any callback is registered, so
-/// the process is never handed touch, button or other sensor events. The callback still checks the
-/// event type. Nothing is written: no report interval, property or display state is changed.
-/// See docs/research/als-iohid.md for how the fields were identified.
-@MainActor
-final class AmbientLightSensor: ProbeSensor {
-    let name = "Ambient-light sensor"
-    let isSimulated = false
-
-    private let reader = ALSReader()
-    private let stillness = StillnessMonitor()
-
-    func start(_ onSample: @escaping (MeasurementSample) -> Void) {
-        stillness.start()
-        reader.onEvent = { [weak self] reading in
-            // Readings taken while the phone moves are dropped here, before they reach the Mac.
-            guard let self, stillness.isStable else {
-                return
-            }
-            onSample(MeasurementSample(xyz: reading.xyz, lux: reading.lux, reportedCCT: reading.cct))
-        }
-        reader.start(matching: true)
-    }
-
-    func stop() {
-        reader.stop()
-        stillness.stop()
-    }
-}
-
-let sensorLog = Logger(subsystem: "dev.tinnci.d65.probe", category: "sensor")
-
 /// A thin wrapper over the IOHID monitor client. Only the main run loop touches it.
 final class ALSReader {
     struct Reading {
@@ -119,18 +82,7 @@ final class ALSReader {
     }
 }
 
-/// IOHIDEventSystemClientEventCallback: target, refcon, service, event.
-private func readerCallback(
-    _ target: UnsafeMutableRawPointer?,
-    _: UnsafeMutableRawPointer?,
-    _: UnsafeMutableRawPointer?,
-    _ event: UnsafeMutableRawPointer?,
-) {
-    guard let target else {
-        return
-    }
-    Unmanaged<ALSReader>.fromOpaque(target).takeUnretainedValue().handle(event)
-}
+let sensorLog = Logger(subsystem: "dev.tinnci.d65.probe", category: "sensor")
 
 /// The IOKit functions this reader uses, resolved at run time.
 private struct IOHIDAPI {
@@ -192,7 +144,19 @@ private struct IOHIDAPI {
     }
 }
 
-#if DEBUG
+/// IOHIDEventSystemClientEventCallback: target, refcon, service, event.
+private func readerCallback(
+    _ target: UnsafeMutableRawPointer?,
+    _: UnsafeMutableRawPointer?,
+    _: UnsafeMutableRawPointer?,
+    _ event: UnsafeMutableRawPointer?,
+) {
+    guard let target else {
+        return
+    }
+    Unmanaged<ALSReader>.fromOpaque(target).takeUnretainedValue().handle(event)
+}
+
 /// `-sensorCheck`: runs the reader without matching, then with it, for `seconds` each, and prints
 /// which event types reached the process. With matching only type 12 (ambient light) should appear.
 @MainActor
@@ -224,6 +188,43 @@ enum SensorCheck {
                 }
             }
         }
+    }
+}
+
+#if DEBUG
+
+/// The iPhone's ambient-light sensor, read through the private IOHID event system.
+///
+/// This is not public API, which is why the probe is sideload-only. IOKit is opened with `dlopen` and
+/// each function resolved with `dlsym`: no private headers, no link-time dependency, and a missing
+/// symbol is reported instead of crashing. The monitor client is restricted to the built-in
+/// ambient-light service (Apple vendor page 0xFF00, usage 4) before any callback is registered, so
+/// the process is never handed touch, button or other sensor events. The callback still checks the
+/// event type. Nothing is written: no report interval, property or display state is changed.
+/// See docs/research/als-iohid.md for how the fields were identified.
+@MainActor
+final class AmbientLightSensor: ProbeSensor {
+    let name = "Ambient-light sensor"
+    let isSimulated = false
+
+    private let reader = ALSReader()
+    private let stillness = StillnessMonitor()
+
+    func start(_ onSample: @escaping (MeasurementSample) -> Void) {
+        stillness.start()
+        reader.onEvent = { [weak self] reading in
+            // Readings taken while the phone moves are dropped here, before they reach the Mac.
+            guard let self, stillness.isStable else {
+                return
+            }
+            onSample(MeasurementSample(xyz: reading.xyz, lux: reading.lux, reportedCCT: reading.cct))
+        }
+        reader.start(matching: true)
+    }
+
+    func stop() {
+        reader.stop()
+        stillness.stop()
     }
 }
 #endif

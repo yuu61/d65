@@ -3,15 +3,6 @@ import D65Core
 import D65Measurement
 import Foundation
 
-/// A source of light readings: the ambient-light sensor on a device, a labelled fake in the Simulator.
-@MainActor
-protocol ProbeSensor: AnyObject {
-    var name: String { get }
-    var isSimulated: Bool { get }
-    func start(_ onSample: @escaping (MeasurementSample) -> Void)
-    func stop()
-}
-
 @MainActor
 enum SensorRegistry {
     static func make() -> ProbeSensor? {
@@ -87,4 +78,13 @@ final class StillnessMonitor: @unchecked Sendable {
     func stop() {
         manager.stopDeviceMotionUpdates()
     }
+}
+
+/// A source of light readings: the ambient-light sensor on a device, a labelled fake in the Simulator.
+@MainActor
+protocol ProbeSensor: AnyObject {
+    var name: String { get }
+    var isSimulated: Bool { get }
+    func start(_ onSample: @escaping (MeasurementSample) -> Void)
+    func stop()
 }

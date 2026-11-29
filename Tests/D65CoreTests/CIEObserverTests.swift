@@ -4,6 +4,15 @@ import CryptoKit
 @testable import D65Core
 import XCTest
 
+private struct Metadata: Decodable {
+    struct Checksum: Decodable {
+        let hashMethod: String
+        let checksum: String
+    }
+
+    let checksums: [Checksum]
+}
+
 final class CIEObserverTests: XCTestCase {
     func testBundledDatasetsMatchOfficialCIEChecksumsAndMetadata() throws {
         let sources = [
@@ -112,13 +121,4 @@ final class CIEObserverTests: XCTestCase {
             XCTAssertThrowsError(try CIESpectralData.parse(text, columns: 4, wavelengths: 390 ... 391))
         }
     }
-}
-
-private struct Metadata: Decodable {
-    struct Checksum: Decodable {
-        let hashMethod: String
-        let checksum: String
-    }
-
-    let checksums: [Checksum]
 }

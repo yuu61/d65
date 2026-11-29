@@ -33,6 +33,44 @@ public struct PlacementReading: Sendable, Equatable {
     }
 }
 
+/// Stale estimates disappear, but a silent camera never becomes permission to sample colour.
+public struct DepthAlignmentFeedback: Sendable {
+    private var latest: DepthAlignmentReading?
+    private var receivedAt: Date?
+
+    public var blocksColourSampling: Bool {
+        latest?.blocksColourSampling == true
+    }
+
+    public init() {}
+
+    public mutating func receive(_ reading: DepthAlignmentReading, at now: Date) {
+        latest = reading
+        receivedAt = now
+    }
+
+    public mutating func reset() {
+        latest = nil
+        receivedAt = nil
+    }
+
+    public func visible(at now: Date) -> DepthAlignmentReading? {
+        guard let latest, let receivedAt else {
+            return nil
+        }
+        if now.timeIntervalSince(receivedAt) <= 1 {
+            return latest
+        }
+        if blocksColourSampling {
+            return .init(
+                status: .noReliableDepth,
+                message: "Depth feedback paused. Finish alignment on the iPhone before measuring.",
+            )
+        }
+        return nil
+    }
+}
+
 /// Decides when the phone is resting on the placement patch, from the probe's preview stream.
 /// Measurement starts from stillness instead of from the moment the probe connects.
 public struct PlacementMonitor: Sendable {
@@ -108,43 +146,5 @@ public struct PlacementMonitor: Sendable {
         }
         let sorted = values.sorted()
         return sorted[sorted.count / 2]
-    }
-}
-
-/// Stale estimates disappear, but a silent camera never becomes permission to sample colour.
-public struct DepthAlignmentFeedback: Sendable {
-    private var latest: DepthAlignmentReading?
-    private var receivedAt: Date?
-
-    public var blocksColourSampling: Bool {
-        latest?.blocksColourSampling == true
-    }
-
-    public init() {}
-
-    public mutating func receive(_ reading: DepthAlignmentReading, at now: Date) {
-        latest = reading
-        receivedAt = now
-    }
-
-    public mutating func reset() {
-        latest = nil
-        receivedAt = nil
-    }
-
-    public func visible(at now: Date) -> DepthAlignmentReading? {
-        guard let latest, let receivedAt else {
-            return nil
-        }
-        if now.timeIntervalSince(receivedAt) <= 1 {
-            return latest
-        }
-        if blocksColourSampling {
-            return .init(
-                status: .noReliableDepth,
-                message: "Depth feedback paused. Finish alignment on the iPhone before measuring.",
-            )
-        }
-        return nil
     }
 }

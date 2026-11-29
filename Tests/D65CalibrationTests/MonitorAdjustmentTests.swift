@@ -1,6 +1,31 @@
 import D65Display
 import XCTest
 
+private struct IgnoringWrites: DDCTransport {
+    let monitor: FakeMonitor
+
+    func write(_ packet: [UInt8]) -> Bool {
+        if packet.count > 1, packet[1] == 0x03 {
+            return true
+        }
+        return monitor.write(packet)
+    }
+
+    func read(count: Int) -> [UInt8]? {
+        monitor.read(count: count)
+    }
+}
+
+private struct FailedTransport: DDCTransport {
+    func write(_: [UInt8]) -> Bool {
+        false
+    }
+
+    func read(count _: Int) -> [UInt8]? {
+        nil
+    }
+}
+
 final class MonitorAdjustmentTests: XCTestCase {
     func testUsesHardwareRangeAndClampsWrite() throws {
         let monitor = FakeMonitor(values: [0x10: (100, 255)])
@@ -60,30 +85,5 @@ final class MonitorAdjustmentTests: XCTestCase {
 
     private func endpoint(_ transport: any DDCTransport) -> DDCDisplay {
         DDCDisplay(transport: transport, timing: VirtualClock().timing)
-    }
-}
-
-private struct IgnoringWrites: DDCTransport {
-    let monitor: FakeMonitor
-
-    func write(_ packet: [UInt8]) -> Bool {
-        if packet.count > 1, packet[1] == 0x03 {
-            return true
-        }
-        return monitor.write(packet)
-    }
-
-    func read(count: Int) -> [UInt8]? {
-        monitor.read(count: count)
-    }
-}
-
-private struct FailedTransport: DDCTransport {
-    func write(_: [UInt8]) -> Bool {
-        false
-    }
-
-    func read(count _: Int) -> [UInt8]? {
-        nil
     }
 }

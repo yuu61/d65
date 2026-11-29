@@ -3,6 +3,19 @@ import D65Link
 import D65Measurement
 import XCTest
 
+private enum MeasurementSampleStub {
+    static func make() -> MeasurementSample {
+        MeasurementSample(
+            xyz: XYZ(x: 0.9505, y: 1.0, z: 1.089),
+            lux: 120,
+            channels: [0.4, 0.5, 0.6],
+            reportedCCT: 6_504,
+            capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            deviceModel: "iPhone15,2",
+        )
+    }
+}
+
 final class CalibrationMessageTests: XCTestCase {
     private let sample = MeasurementSampleStub.make()
 
@@ -76,18 +89,5 @@ final class CalibrationMessageTests: XCTestCase {
         var frame = try MessageFraming.encode(.ready(options: [:]))
         frame.replaceSubrange(4 ..< frame.count, with: Data("{}".utf8))
         XCTAssertThrowsError(try MessageFraming.decode(frame))
-    }
-}
-
-private enum MeasurementSampleStub {
-    static func make() -> MeasurementSample {
-        MeasurementSample(
-            xyz: XYZ(x: 0.9505, y: 1.0, z: 1.089),
-            lux: 120,
-            channels: [0.4, 0.5, 0.6],
-            reportedCCT: 6_504,
-            capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
-            deviceModel: "iPhone15,2",
-        )
     }
 }

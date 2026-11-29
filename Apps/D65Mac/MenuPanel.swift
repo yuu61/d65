@@ -5,47 +5,6 @@ import D65Display
 import D65MacRuntime
 import SwiftUI
 
-/// The menu-bar popover: corrections and DDC/CI hardware controls for each display.
-struct MenuPanel: View {
-    @ObservedObject var agent: AgentModel
-
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(agent.rows) { row in DisplayRow(agent: agent, row: row) }
-            if agent.rows.isEmpty {
-                Text("No displays found").foregroundStyle(.secondary).padding(8)
-            }
-            Divider().padding(.vertical, 4)
-            MenuButton(title: "Calibrate Display…", shortcut: "⇧⌘D") {
-                openWindow(id: SessionWindowPlacement.identifier)
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            .keyboardShortcut("d", modifiers: [.command, .shift])
-            MenuButton(title: "History & Settings…", shortcut: "⌘,") {
-                openSettings()
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            Divider().padding(.vertical, 4)
-            MenuButton(title: "Quit D65", shortcut: "⌘Q") {
-                QuitReason.requested = "Quit D65 in the menu"
-                NSApp.terminate(nil)
-            }
-            .keyboardShortcut("q")
-            Text("Quitting removes all corrections until D65 runs again.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.bottom, 4)
-        }
-        .padding(6)
-        .frame(width: 340)
-        .tint(Theme.accent)
-    }
-}
-
 private struct DisplayRow: View {
     @ObservedObject var agent: AgentModel
 
@@ -245,5 +204,46 @@ private struct MenuButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+}
+
+/// The menu-bar popover: corrections and DDC/CI hardware controls for each display.
+struct MenuPanel: View {
+    @ObservedObject var agent: AgentModel
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(agent.rows) { row in DisplayRow(agent: agent, row: row) }
+            if agent.rows.isEmpty {
+                Text("No displays found").foregroundStyle(.secondary).padding(8)
+            }
+            Divider().padding(.vertical, 4)
+            MenuButton(title: "Calibrate Display…", shortcut: "⇧⌘D") {
+                openWindow(id: SessionWindowPlacement.identifier)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .keyboardShortcut("d", modifiers: [.command, .shift])
+            MenuButton(title: "History & Settings…", shortcut: "⌘,") {
+                openSettings()
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            Divider().padding(.vertical, 4)
+            MenuButton(title: "Quit D65", shortcut: "⌘Q") {
+                QuitReason.requested = "Quit D65 in the menu"
+                NSApp.terminate(nil)
+            }
+            .keyboardShortcut("q")
+            Text("Quitting removes all corrections until D65 runs again.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
+        }
+        .padding(6)
+        .frame(width: 340)
+        .tint(Theme.accent)
     }
 }

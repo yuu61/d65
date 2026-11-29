@@ -5,110 +5,6 @@ import D65Display
 import D65MacRuntime
 import SwiftUI
 
-struct SessionView: View {
-    @ObservedObject var model: SessionModel
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 0) {
-            StepBar(current: model.step).animation(Motion.change(reduceMotion), value: model.step)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let notice = model.notice {
-                        Banner(tone: .warning, title: notice).transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                    // Each step arrives from the side it advances toward.
-                    VStack(alignment: .leading, spacing: 14) { content }
-                        .id(model.step)
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 18)), removal: .opacity))
-                }
-                .animation(Motion.change(reduceMotion), value: model.step)
-                .animation(Motion.change(reduceMotion), value: model.notice)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-            }
-            Divider()
-            footer.padding(.horizontal, 16).padding(.vertical, 12)
-        }
-        .frame(width: 540)
-        .frame(minHeight: 440)
-        .background(Theme.surface)
-        .tint(Theme.accent)
-    }
-
-    @ViewBuilder private var content: some View {
-        switch model.step {
-        case .prepare:
-            PrepareStep(model: model)
-
-        case .connect:
-            ConnectStep(model: model)
-
-        case .place:
-            PlaceStep(model: model)
-
-        case .measure:
-            MeasureStep(model: model)
-
-        case .review:
-            ReviewStep(model: model)
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            switch model.step {
-            case .prepare:
-                Hint("Built-in displays are listed but not suggested")
-                Button("Cancel") { model.close() }.keyboardShortcut(.cancelAction)
-                Button("Continue") { model.continueFromPrepare() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.selected == nil || model.whiteTarget == nil)
-
-            case .connect:
-                Hint("Connects on its own when the app opens")
-                Button("Back") { model.back() }.keyboardShortcut(.cancelAction)
-
-            case .place:
-                Hint(model.placement.alignment?
-                    .blocksColourSampling == true ? "Finish depth alignment on the iPhone" :
-                    "Return starts now · Esc goes back")
-                Button("Back") { model.back() }.keyboardShortcut(.cancelAction)
-                Button("Start Now") { model.startNow() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.placement.alignment?.blocksColourSampling == true)
-
-            case .measure:
-                Hint("Esc cancels and restores the display")
-                Button("Cancel") { model.back() }.keyboardShortcut(.cancelAction)
-
-            case .review:
-                if model.summary?.tone == .critical {
-                    Spacer()
-                    Button("Reset Display Colours") {
-                        model.agent.resetDisplayColours()
-                        model.discard()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                } else if model.summary?.canKeep == true {
-                    Hint("Hold Space to see the original")
-                    Button("Discard") { model.discard() }.keyboardShortcut(.cancelAction)
-                    Button("Keep Correction") { model.keep() }.keyboardShortcut(.defaultAction)
-                } else {
-                    Spacer()
-                    if model.summary?.canRetry == true {
-                        Button("Try Again") { model.tryAgain() }
-                    }
-                    Button("Done") { model.discard() }.keyboardShortcut(.defaultAction)
-                }
-            }
-        }
-        .controlSize(.large)
-    }
-}
-
 // MARK: Steps
 
 private struct PrepareStep: View {
@@ -676,6 +572,110 @@ private struct Hint: View {
 
     init(_ text: String) {
         self.text = text
+    }
+}
+
+struct SessionView: View {
+    @ObservedObject var model: SessionModel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StepBar(current: model.step).animation(Motion.change(reduceMotion), value: model.step)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let notice = model.notice {
+                        Banner(tone: .warning, title: notice).transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                    // Each step arrives from the side it advances toward.
+                    VStack(alignment: .leading, spacing: 14) { content }
+                        .id(model.step)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 18)), removal: .opacity))
+                }
+                .animation(Motion.change(reduceMotion), value: model.step)
+                .animation(Motion.change(reduceMotion), value: model.notice)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
+            Divider()
+            footer.padding(.horizontal, 16).padding(.vertical, 12)
+        }
+        .frame(width: 540)
+        .frame(minHeight: 440)
+        .background(Theme.surface)
+        .tint(Theme.accent)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.step {
+        case .prepare:
+            PrepareStep(model: model)
+
+        case .connect:
+            ConnectStep(model: model)
+
+        case .place:
+            PlaceStep(model: model)
+
+        case .measure:
+            MeasureStep(model: model)
+
+        case .review:
+            ReviewStep(model: model)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            switch model.step {
+            case .prepare:
+                Hint("Built-in displays are listed but not suggested")
+                Button("Cancel") { model.close() }.keyboardShortcut(.cancelAction)
+                Button("Continue") { model.continueFromPrepare() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.selected == nil || model.whiteTarget == nil)
+
+            case .connect:
+                Hint("Connects on its own when the app opens")
+                Button("Back") { model.back() }.keyboardShortcut(.cancelAction)
+
+            case .place:
+                Hint(model.placement.alignment?
+                    .blocksColourSampling == true ? "Finish depth alignment on the iPhone" :
+                    "Return starts now · Esc goes back")
+                Button("Back") { model.back() }.keyboardShortcut(.cancelAction)
+                Button("Start Now") { model.startNow() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.placement.alignment?.blocksColourSampling == true)
+
+            case .measure:
+                Hint("Esc cancels and restores the display")
+                Button("Cancel") { model.back() }.keyboardShortcut(.cancelAction)
+
+            case .review:
+                if model.summary?.tone == .critical {
+                    Spacer()
+                    Button("Reset Display Colours") {
+                        model.agent.resetDisplayColours()
+                        model.discard()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                } else if model.summary?.canKeep == true {
+                    Hint("Hold Space to see the original")
+                    Button("Discard") { model.discard() }.keyboardShortcut(.cancelAction)
+                    Button("Keep Correction") { model.keep() }.keyboardShortcut(.defaultAction)
+                } else {
+                    Spacer()
+                    if model.summary?.canRetry == true {
+                        Button("Try Again") { model.tryAgain() }
+                    }
+                    Button("Done") { model.discard() }.keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .controlSize(.large)
     }
 }
 

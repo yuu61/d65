@@ -2,23 +2,6 @@ import D65Agent
 import D65Calibration
 import SwiftUI
 
-struct SettingsView: View {
-    enum Tab { case general, history }
-
-    @ObservedObject var agent: AgentModel
-
-    @State private var tab: Tab = .general
-
-    var body: some View {
-        TabView(selection: $tab) {
-            GeneralSettings(agent: agent).tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
-            HistoryView(agent: agent).tabItem { Label("History", systemImage: "clock") }.tag(Tab.history)
-        }
-        .frame(width: 560, height: 420)
-        .tint(Theme.accent)
-    }
-}
-
 private struct GeneralSettings: View {
     @ObservedObject var agent: AgentModel
 
@@ -113,6 +96,23 @@ private struct HistoryView: View {
         records = files.filter { $0.pathExtension == "json" }
             .compactMap { try? ExperimentRecord.decode(Data(contentsOf: $0)) }
             .sorted { $0.startedAt > $1.startedAt }
+    }
+}
+
+struct SettingsView: View {
+    enum Tab { case general, history }
+
+    @ObservedObject var agent: AgentModel
+
+    @State private var tab: Tab = .general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettings(agent: agent).tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
+            HistoryView(agent: agent).tabItem { Label("History", systemImage: "clock") }.tag(Tab.history)
+        }
+        .frame(width: 560, height: 420)
+        .tint(Theme.accent)
     }
 }
 

@@ -3,6 +3,75 @@ import D65Agent
 import D65Display
 import Foundation
 
+/// The transfer table of a display that has gone or can't be identified: every access fails, so
+/// the agent reports an error instead of writing to whatever has the ID now.
+struct DisplayGone: TransferTableBackend {
+    let displayID: UInt32
+
+    func probe() throws -> DisplayTransferSnapshot {
+        throw WindowsGammaError.noDeviceContext("display \(displayID)")
+    }
+
+    func restore(_: DisplayTransferSnapshot) throws {
+        throw WindowsGammaError.noDeviceContext("display \(displayID)")
+    }
+}
+
+/// Keeps blocking DDC/CI exchanges off the main actor and drains them before a session starts,
+/// like the Mac's `TrayMonitorControl`.
+public actor WindowsTrayMonitorControl {
+    private var suspended = false
+
+    public init() {}
+
+    public func setSuspended(_ value: Bool) {
+        suspended = value
+    }
+
+    public func read(displayID: UInt32, identity: String) -> [MonitorAdjustment: DDCValue] {
+        guard !suspended, let monitor = monitor(displayID, identity: identity) else {
+            return [:]
+        }
+        var values: [MonitorAdjustment: DDCValue] = [:]
+        for control in MonitorAdjustment.allCases {
+            values[control] = control.read(using: { monitor.read($0) })
+        }
+        return values
+    }
+
+    public func set(
+        _ control: MonitorAdjustment,
+        value: UInt16,
+        maximum: UInt16,
+        displayID: UInt32,
+        identity: String,
+    ) throws -> DDCValue {
+        guard
+            !suspended,
+            let monitor = monitor(displayID, identity: identity)
+        else {
+            throw AdjustmentError.unavailable
+        }
+        return try control.set(
+            value,
+            maximum: maximum,
+            write: { monitor.write($0, value: $1) },
+            read: { monitor.read($0) },
+        )
+    }
+
+    /// The monitor behind `displayID`, only while that ID still names the display with `identity`.
+    private func monitor(_ displayID: UInt32, identity: String) -> WindowsMonitorControl? {
+        guard
+            let display = WindowsDisplayDirectory.display(id: displayID),
+            display.identity == identity
+        else {
+            return nil
+        }
+        return WindowsMonitorControl(display: display)
+    }
+}
+
 /// The correction agent's view of Windows: displays from the display configuration API, GDI gamma
 /// ramps, and DDC/CI through dxva2.
 ///
@@ -99,75 +168,6 @@ public struct WindowsAgentPlatform: AgentPlatform {
 
     public func setAdjustmentsSuspended(_ suspended: Bool) async {
         await monitorControl.setSuspended(suspended)
-    }
-}
-
-/// The transfer table of a display that has gone or can't be identified: every access fails, so
-/// the agent reports an error instead of writing to whatever has the ID now.
-struct DisplayGone: TransferTableBackend {
-    let displayID: UInt32
-
-    func probe() throws -> DisplayTransferSnapshot {
-        throw WindowsGammaError.noDeviceContext("display \(displayID)")
-    }
-
-    func restore(_: DisplayTransferSnapshot) throws {
-        throw WindowsGammaError.noDeviceContext("display \(displayID)")
-    }
-}
-
-/// Keeps blocking DDC/CI exchanges off the main actor and drains them before a session starts,
-/// like the Mac's `TrayMonitorControl`.
-public actor WindowsTrayMonitorControl {
-    private var suspended = false
-
-    public init() {}
-
-    public func setSuspended(_ value: Bool) {
-        suspended = value
-    }
-
-    public func read(displayID: UInt32, identity: String) -> [MonitorAdjustment: DDCValue] {
-        guard !suspended, let monitor = monitor(displayID, identity: identity) else {
-            return [:]
-        }
-        var values: [MonitorAdjustment: DDCValue] = [:]
-        for control in MonitorAdjustment.allCases {
-            values[control] = control.read(using: { monitor.read($0) })
-        }
-        return values
-    }
-
-    public func set(
-        _ control: MonitorAdjustment,
-        value: UInt16,
-        maximum: UInt16,
-        displayID: UInt32,
-        identity: String,
-    ) throws -> DDCValue {
-        guard
-            !suspended,
-            let monitor = monitor(displayID, identity: identity)
-        else {
-            throw AdjustmentError.unavailable
-        }
-        return try control.set(
-            value,
-            maximum: maximum,
-            write: { monitor.write($0, value: $1) },
-            read: { monitor.read($0) },
-        )
-    }
-
-    /// The monitor behind `displayID`, only while that ID still names the display with `identity`.
-    private func monitor(_ displayID: UInt32, identity: String) -> WindowsMonitorControl? {
-        guard
-            let display = WindowsDisplayDirectory.display(id: displayID),
-            display.identity == identity
-        else {
-            return nil
-        }
-        return WindowsMonitorControl(display: display)
     }
 }
 #endif

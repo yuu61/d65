@@ -85,7 +85,7 @@ public enum ColorDifference {
         let lBarP = (l1 + l2) / 2
         let cBarP = (c1p + c2p) / 2
 
-        var hBarP: Double = if c1p * c2p == 0 {
+        let hBarP: Double = if c1p * c2p == 0 {
             h1p + h2p
         } else if abs(h1p - h2p) <= 180 {
             (h1p + h2p) / 2

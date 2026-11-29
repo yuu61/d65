@@ -2,6 +2,20 @@ import D65Agent
 import D65Core
 import Foundation
 
+/// ΔE to one decimal: the sensor is relative evidence, not a colourimeter.
+public enum StatusText {
+    public static func deltaE(_ value: Double?) -> String {
+        guard let value, value.isFinite else {
+            return "–"
+        }
+        return String(format: "%.1f", value)
+    }
+
+    public static func relative(_ date: Date) -> String {
+        date.formatted(.relative(presentation: .named))
+    }
+}
+
 /// How a display's state reads in a menu, the same on every desktop app.
 public extension DisplayStatus {
     var statusLine: String {
@@ -31,19 +45,5 @@ public extension DisplayStatus {
     /// A caution under the status line, when the guard can't confirm the monitor's settings.
     var note: String? {
         caution.map { "Can’t verify monitor settings: \($0.lowercased())" }
-    }
-}
-
-/// ΔE to one decimal: the sensor is relative evidence, not a colourimeter.
-public enum StatusText {
-    public static func deltaE(_ value: Double?) -> String {
-        guard let value, value.isFinite else {
-            return "–"
-        }
-        return String(format: "%.1f", value)
-    }
-
-    public static func relative(_ date: Date) -> String {
-        date.formatted(.relative(presentation: .named))
     }
 }

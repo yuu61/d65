@@ -1,6 +1,41 @@
 import D65Display
 import Foundation
 
+public enum AgentLogLevel: Sendable {
+    /// Per-poll detail.
+    case debug
+    /// Context that helps explain a later error.
+    case info
+    /// Something that happened once and should survive on disk.
+    case notice
+    /// An operation failed.
+    case error
+    /// A broken invariant, such as a display left unrestored.
+    case fault
+}
+
+public enum AgentLogCategory: String, Sendable {
+    case lifecycle = "lifecycle"
+    case display = "display"
+    case correction = "correction"
+    case ddc = "ddc"
+    case store = "store"
+    case session = "session"
+    case network = "network"
+}
+
+/// Where the desktop host's log lines go: the agent's and the session flow's. Messages hold display
+/// names, IDs, states and error codes only, so a platform may record them in full.
+public protocol AgentLog: Sendable {
+    func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String)
+}
+
+public struct SilentAgentLog: AgentLog {
+    public init() {}
+
+    public func log(_: AgentLogLevel, _: AgentLogCategory, _: String) {}
+}
+
 /// What the correction agent needs from the operating system. Each desktop runtime supplies one;
 /// the agent itself holds no platform code.
 ///
@@ -53,39 +88,4 @@ public extension AgentPlatform {
     func recoverLeftoverTables() -> [TableJournal.Recovery] {
         []
     }
-}
-
-public enum AgentLogLevel: Sendable {
-    /// Per-poll detail.
-    case debug
-    /// Context that helps explain a later error.
-    case info
-    /// Something that happened once and should survive on disk.
-    case notice
-    /// An operation failed.
-    case error
-    /// A broken invariant, such as a display left unrestored.
-    case fault
-}
-
-public enum AgentLogCategory: String, Sendable {
-    case lifecycle = "lifecycle"
-    case display = "display"
-    case correction = "correction"
-    case ddc = "ddc"
-    case store = "store"
-    case session = "session"
-    case network = "network"
-}
-
-/// Where the desktop host's log lines go: the agent's and the session flow's. Messages hold display
-/// names, IDs, states and error codes only, so a platform may record them in full.
-public protocol AgentLog: Sendable {
-    func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String)
-}
-
-public struct SilentAgentLog: AgentLog {
-    public init() {}
-
-    public func log(_: AgentLogLevel, _: AgentLogCategory, _: String) {}
 }

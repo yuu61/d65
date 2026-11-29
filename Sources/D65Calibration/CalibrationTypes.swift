@@ -32,76 +32,6 @@ public enum CalibrationMode: String, Codable, Sendable {
     case effectTest = "effectTest"
 }
 
-public struct CalibrationConfiguration: Codable, Sendable {
-    private enum CodingKeys: String, CodingKey {
-        case mode = "mode"
-        case settlingSeconds = "settlingSeconds"
-        case samplingSeconds = "samplingSeconds"
-        case minimumSamples = "minimumSamples"
-        case maximumPasses = "maximumPasses"
-        case targetDeltaE = "targetDeltaE"
-        case gate = "gate"
-        case metric = "metric"
-        case observer = "observer"
-        case viewerObserver = "viewerObserver"
-        case primarySpectra = "primarySpectra"
-    }
-
-    public var mode: CalibrationMode
-    public var settlingSeconds: Double = 0.5
-    public var samplingSeconds: Double = 2
-    public var minimumSamples: Int = 3
-    public var maximumPasses: Int = 3
-    public var targetDeltaE: Double = 2
-    public var gate = QualityGate()
-    /// How white error is scored for the gate, the target and the stopping rule.
-    public var metric: WhiteErrorMetric = .ciede2000
-    /// The observer the probe's XYZ uses. The iPhone ALS reports XYZ computed by iOS, taken as CIE 1931 2°.
-    public var observer: Observer = .cie1931TwoDegree
-    /// The observer that should see the result as D65, when it differs from the probe's. Requires
-    /// `primarySpectra`: the display's primaries fix the exact transform between the two observers.
-    public var viewerObserver: Observer?
-    /// The display's primary spectra, needed for `viewerObserver`.
-    public var primarySpectra: PrimarySpectra?
-
-    public init(mode: CalibrationMode = .measureOnly) {
-        self.mode = mode
-    }
-
-    /// Records written before metrics and observers existed decode as CIEDE2000 and CIE 1931 2°.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        mode = try c.decode(CalibrationMode.self, forKey: .mode)
-        settlingSeconds = try c.decode(Double.self, forKey: .settlingSeconds)
-        samplingSeconds = try c.decode(Double.self, forKey: .samplingSeconds)
-        minimumSamples = try c.decode(Int.self, forKey: .minimumSamples)
-        maximumPasses = try c.decode(Int.self, forKey: .maximumPasses)
-        targetDeltaE = try c.decode(Double.self, forKey: .targetDeltaE)
-        gate = try c.decode(QualityGate.self, forKey: .gate)
-        metric = try c.decodeIfPresent(WhiteErrorMetric.self, forKey: .metric) ?? .ciede2000
-        observer = try c.decodeIfPresent(Observer.self, forKey: .observer) ?? .cie1931TwoDegree
-        viewerObserver = try c.decodeIfPresent(Observer.self, forKey: .viewerObserver)
-        primarySpectra = try c.decodeIfPresent(PrimarySpectra.self, forKey: .primarySpectra)
-    }
-
-    /// The white to steer to, in the probe's observer: D65 itself, or the white the viewer sees as D65.
-    public func whiteTarget() throws -> Chromaticity {
-        guard let standard = observer.d65 else {
-            throw CalibrationError.invalidConfiguration
-        }
-        guard let viewer = viewerObserver, viewer != observer else {
-            return standard
-        }
-        guard
-            let spectra = primarySpectra,
-            let target = try? ObserverTransform.target(measuredIn: observer, d65For: viewer, spectra: spectra)
-        else {
-            throw CalibrationError.invalidConfiguration
-        }
-        return target
-    }
-}
-
 public struct DisplayContext: Codable, Hashable, Sendable {
     public let identity: String
     public let name: String
@@ -232,13 +162,6 @@ public protocol CalibrationProbe {
     func stop() -> [TaggedMeasurement]
 }
 
-public extension CalibrationProbe {
-    /// Existing iPhone ALS sources retain their historical CIE 1931 2° assumption.
-    var observer: Observer {
-        .cie1931TwoDegree
-    }
-}
-
 @MainActor
 public protocol PatchPresenter {
     /// Returns after the selected screen has presented the patch.
@@ -256,4 +179,81 @@ public protocol CalibrationDisplay {
     func restore() throws
     func readControl(_ code: UInt8) throws -> DDCValue
     func writeControl(_ code: UInt8, value: UInt16) throws
+}
+
+public struct CalibrationConfiguration: Codable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case mode = "mode"
+        case settlingSeconds = "settlingSeconds"
+        case samplingSeconds = "samplingSeconds"
+        case minimumSamples = "minimumSamples"
+        case maximumPasses = "maximumPasses"
+        case targetDeltaE = "targetDeltaE"
+        case gate = "gate"
+        case metric = "metric"
+        case observer = "observer"
+        case viewerObserver = "viewerObserver"
+        case primarySpectra = "primarySpectra"
+    }
+
+    public var mode: CalibrationMode
+    public var settlingSeconds: Double = 0.5
+    public var samplingSeconds: Double = 2
+    public var minimumSamples: Int = 3
+    public var maximumPasses: Int = 3
+    public var targetDeltaE: Double = 2
+    public var gate = QualityGate()
+    /// How white error is scored for the gate, the target and the stopping rule.
+    public var metric: WhiteErrorMetric = .ciede2000
+    /// The observer the probe's XYZ uses. The iPhone ALS reports XYZ computed by iOS, taken as CIE 1931 2°.
+    public var observer: Observer = .cie1931TwoDegree
+    /// The observer that should see the result as D65, when it differs from the probe's. Requires
+    /// `primarySpectra`: the display's primaries fix the exact transform between the two observers.
+    public var viewerObserver: Observer?
+    /// The display's primary spectra, needed for `viewerObserver`.
+    public var primarySpectra: PrimarySpectra?
+
+    public init(mode: CalibrationMode = .measureOnly) {
+        self.mode = mode
+    }
+
+    /// Records written before metrics and observers existed decode as CIEDE2000 and CIE 1931 2°.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decode(CalibrationMode.self, forKey: .mode)
+        settlingSeconds = try c.decode(Double.self, forKey: .settlingSeconds)
+        samplingSeconds = try c.decode(Double.self, forKey: .samplingSeconds)
+        minimumSamples = try c.decode(Int.self, forKey: .minimumSamples)
+        maximumPasses = try c.decode(Int.self, forKey: .maximumPasses)
+        targetDeltaE = try c.decode(Double.self, forKey: .targetDeltaE)
+        gate = try c.decode(QualityGate.self, forKey: .gate)
+        metric = try c.decodeIfPresent(WhiteErrorMetric.self, forKey: .metric) ?? .ciede2000
+        observer = try c.decodeIfPresent(Observer.self, forKey: .observer) ?? .cie1931TwoDegree
+        viewerObserver = try c.decodeIfPresent(Observer.self, forKey: .viewerObserver)
+        primarySpectra = try c.decodeIfPresent(PrimarySpectra.self, forKey: .primarySpectra)
+    }
+
+    /// The white to steer to, in the probe's observer: D65 itself, or the white the viewer sees as D65.
+    public func whiteTarget() throws -> Chromaticity {
+        guard let standard = observer.d65 else {
+            throw CalibrationError.invalidConfiguration
+        }
+        guard let viewer = viewerObserver, viewer != observer else {
+            return standard
+        }
+        guard
+            let spectra = primarySpectra,
+            let target = try? ObserverTransform.target(measuredIn: observer, d65For: viewer, spectra: spectra)
+        else {
+            throw CalibrationError.invalidConfiguration
+        }
+        return target
+    }
+}
+
+public extension CalibrationProbe {
+    /// Existing iPhone ALS sources retain their historical CIE 1931 2° assumption.
+    var observer: Observer {
+        .cie1931TwoDegree
+    }
 }

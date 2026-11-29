@@ -2,6 +2,18 @@
 import D65Display
 import XCTest
 
+private struct StubTransport: DDCTransport {
+    let reply: [UInt8]?
+
+    func write(_: [UInt8]) -> Bool {
+        true
+    }
+
+    func read(count _: Int) -> [UInt8]? {
+        reply
+    }
+}
+
 final class DDCTransportTests: XCTestCase {
     func testSuccessfulRequestWriteDoesNotHideFailedRead() {
         XCTAssertNil(DDCDisplay(transport: StubTransport(reply: nil)).read(0x10))
@@ -21,18 +33,6 @@ final class DDCTransportTests: XCTestCase {
         var bytes: [UInt8] = [0x6E, 0x88, 0x02, status, code, 0, 0, 100, 0, 0]
         bytes.append(bytes.reduce(0x50, ^))
         return bytes
-    }
-}
-
-private struct StubTransport: DDCTransport {
-    let reply: [UInt8]?
-
-    func write(_: [UInt8]) -> Bool {
-        true
-    }
-
-    func read(count _: Int) -> [UInt8]? {
-        reply
     }
 }
 #endif

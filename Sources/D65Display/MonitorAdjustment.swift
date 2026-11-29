@@ -1,5 +1,10 @@
 import Foundation
 
+public enum AdjustmentError: Error, Sendable {
+    case unavailable, writeFailed, unverified
+    case notAccepted(DDCValue)
+}
+
 /// Continuous hardware controls exposed in the menu bar. Values use the monitor's own range.
 public enum MonitorAdjustment: UInt8, CaseIterable, Sendable {
     case brightness = 0x10
@@ -62,9 +67,4 @@ public enum MonitorAdjustment: UInt8, CaseIterable, Sendable {
         }
         return actual
     }
-}
-
-public enum AdjustmentError: Error, Sendable {
-    case unavailable, writeFailed, unverified
-    case notAccepted(DDCValue)
 }

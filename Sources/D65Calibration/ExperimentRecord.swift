@@ -53,6 +53,35 @@ public struct MetricReport: Codable, Sendable, Equatable {
     public let best: Double
 }
 
+@MainActor
+public protocol ExperimentRecorder {
+    func save(_ record: ExperimentRecord) throws
+}
+
+/// Atomic, versioned JSON artifacts. One immutable result per session, including failures.
+@MainActor
+public final class JSONExperimentRecorder: ExperimentRecorder {
+    public let directory: URL
+
+    public init(directory: URL) {
+        self.directory = directory
+    }
+
+    public func save(_ record: ExperimentRecord) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(
+            positiveInfinity: "+Infinity",
+            negativeInfinity: "-Infinity",
+            nan: "NaN",
+        )
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(record)
+        try data.write(to: directory.appendingPathComponent("\(record.id.uuidString).json"), options: .atomic)
+    }
+}
+
 public struct ExperimentRecord: Codable, Sendable {
     public let schemaVersion: Int
     public let whiteErrorMetric: String
@@ -191,34 +220,5 @@ public struct ExperimentRecord: Codable, Sendable {
             nan: "NaN",
         )
         return try decoder.decode(Self.self, from: data)
-    }
-}
-
-@MainActor
-public protocol ExperimentRecorder {
-    func save(_ record: ExperimentRecord) throws
-}
-
-/// Atomic, versioned JSON artifacts. One immutable result per session, including failures.
-@MainActor
-public final class JSONExperimentRecorder: ExperimentRecorder {
-    public let directory: URL
-
-    public init(directory: URL) {
-        self.directory = directory
-    }
-
-    public func save(_ record: ExperimentRecord) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
-        encoder.nonConformingFloatEncodingStrategy = .convertToString(
-            positiveInfinity: "+Infinity",
-            negativeInfinity: "-Infinity",
-            nan: "NaN",
-        )
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(record)
-        try data.write(to: directory.appendingPathComponent("\(record.id.uuidString).json"), options: .atomic)
     }
 }
