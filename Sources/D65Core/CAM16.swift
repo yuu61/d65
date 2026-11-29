@@ -25,9 +25,6 @@ public enum CAM16 {
 
     /// Viewing conditions. Tristimulus values use the Y = 100 scale.
     public struct ViewingConditions: Sendable, Equatable {
-        /// The surround type under the name it had while it was declared here.
-        public typealias Surround = CAM16.Surround
-
         /// A desktop display judged against D65: white at Y = 100, 64 cd/m² adapting field
         /// (20 % of a 320 cd/m² white), 20 % background, average surround. Adaptation is complete
         /// (D = 1): the question is how far a white is from D65 for a viewer adapted to D65, so the
