@@ -59,6 +59,23 @@ jobs:
       - name: Unit tests
         run: swift test
 
+      # SwiftLint's analyzer rules (unused imports and declarations, among others) need the compiler's
+      # own arguments, which it reads from an Xcode build log.
+      - name: Build for SwiftLint analyze
+        shell: bash
+        run: |
+          xcodebuild -scheme D65-Package -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build-for-testing \
+            > "$RUNNER_TEMP/package.log" 2>&1 || { tail -n 40 "$RUNNER_TEMP/package.log"; exit 1; }
+
+      - name: SwiftLint analyze (package and tests)
+        env:
+          SWIFTLINT_VERSION: 0.65.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/package.log" Sources Tests
+
   windows:
     name: Windows host
     runs-on: windows-latest
@@ -116,8 +133,27 @@ jobs:
         run: xcodegen generate
 
       # Unsigned builds catch app-only compile errors.
+      # The logs also feed SwiftLint analyze below.
       - name: Build D65Mac
-        run: xcodebuild -project D65.xcodeproj -scheme D65Mac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        shell: bash
+        run: |
+          xcodebuild -project D65.xcodeproj -scheme D65Mac -configuration Debug -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/mac.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/mac.log"; tail -n 20 "$RUNNER_TEMP/mac.log"; exit 1; }
 
       - name: Build D65Probe
-        run: xcodebuild -project D65.xcodeproj -scheme D65Probe -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        shell: bash
+        run: |
+          xcodebuild -project D65.xcodeproj -scheme D65Probe -configuration Debug -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/probe.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/probe.log"; tail -n 20 "$RUNNER_TEMP/probe.log"; exit 1; }
+
+      - name: SwiftLint analyze (apps)
+        env:
+          SWIFTLINT_VERSION: 0.65.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/mac.log" Apps/D65Mac
+          "$RUNNER_TEMP/swiftlint/swiftlint" analyze --strict --compiler-log-path "$RUNNER_TEMP/probe.log" Apps/D65Probe
