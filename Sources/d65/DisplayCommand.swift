@@ -26,8 +26,7 @@ extension D65CLI {
         switch subcommand {
         case "list":
             for screen in NSScreen.screens {
-                let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                    .uint32Value ?? 0
+                let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? 0
                 print("\(id)  \(screen.localizedName)\(id == CGMainDisplayID() ? " (main)" : "")")
             }
 

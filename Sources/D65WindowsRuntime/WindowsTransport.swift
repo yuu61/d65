@@ -18,8 +18,8 @@ public final class WinsockListener: ProbeListener {
     }
 
     public func start(
-        onReady: @escaping () -> Void,
-        onFailure: @escaping (String) -> Void,
+        onReady: () -> Void,
+        onFailure: (String) -> Void,
         onConnection: @escaping (any ProbeConnection) -> Void,
     ) {
         var data = WSADATA()
@@ -33,23 +33,23 @@ public final class WinsockListener: ProbeListener {
             return
         }
         var off: Int32 = 0
-        _ = withUnsafeBytes(of: &off) {
+        _ = withUnsafeBytes(of: &off) { option in
             setsockopt(
                 listener,
                 Int32(IPPROTO_IPV6.rawValue),
                 IPV6_V6ONLY,
-                $0.baseAddress?.assumingMemoryBound(to: CChar.self),
+                option.baseAddress?.assumingMemoryBound(to: CChar.self),
                 4,
             )
         }
         var address = sockaddr_in6()
         address.sin6_family = ADDRESS_FAMILY(AF_INET6)
         address.sin6_port = htons(port)
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        let bound = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
                 bind(
                     listener,
-                    $0,
+                    generic,
                     Int32(MemoryLayout<sockaddr_in6>.size),
                 )
             }
@@ -100,11 +100,11 @@ final class WinsockConnection: ProbeConnection {
     }
 
     func start(onData: @escaping (Data) -> Void, onClose: @escaping () -> Void) {
-        let socket = socket
+        let handle = socket
         Thread.detachNewThread { [weak self] in
             var buffer = [CChar](repeating: 0, count: 64 * 1_024)
             while true {
-                let count = buffer.withUnsafeMutableBufferPointer { recv(socket, $0.baseAddress, Int32($0.count), 0) }
+                let count = buffer.withUnsafeMutableBufferPointer { recv(handle, $0.baseAddress, Int32($0.count), 0) }
                 guard count > 0 else {
                     break
                 }
@@ -122,14 +122,17 @@ final class WinsockConnection: ProbeConnection {
     }
 
     func send(_ data: Data, completion: (() -> Void)?) {
-        let socket = socket
+        let handle = socket
         sender.async {
             data.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else {
+                    return // no bytes, so nothing to send
+                }
                 var offset = 0
                 while offset < raw.count {
                     let sent = WinSDK.send(
-                        socket,
-                        raw.baseAddress!.advanced(by: offset).assumingMemoryBound(to: CChar.self),
+                        handle,
+                        base.advanced(by: offset).assumingMemoryBound(to: CChar.self),
                         Int32(raw.count - offset),
                         0,
                     )
@@ -144,11 +147,11 @@ final class WinsockConnection: ProbeConnection {
     }
 
     func cancel() {
-        let socket = socket
+        let handle = socket
         // After queued sends, so a refusal message still reaches the phone before the close.
         sender.async {
-            shutdown(socket, SD_BOTH)
-            closesocket(socket)
+            shutdown(handle, SD_BOTH)
+            closesocket(handle)
         }
     }
 }
@@ -211,7 +214,9 @@ final class ServiceAdvertisement {
         request.initializeMemory(as: UInt8.self, repeating: 0, count: Self.requestSize)
         request.storeBytes(of: 1, toByteOffset: 0, as: UInt32.self) // DNS_QUERY_REQUEST_VERSION1
         request.storeBytes(of: created, toByteOffset: 8, as: UnsafeMutableRawPointer.self)
-        let completion: Completion = { _, _, _ in }
+        let completion: Completion = { _, _, _ in
+            // Nothing waits for the registration's outcome.
+        }
         request.storeBytes(
             of: unsafeBitCast(completion, to: UnsafeMutableRawPointer.self),
             toByteOffset: 16,

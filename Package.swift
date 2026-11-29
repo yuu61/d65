@@ -50,8 +50,8 @@ let package = Package(
             name: "D65WindowsRuntime",
             dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: ["User32", "Gdi32", "Ws2_32", "Dnsapi", "Dxva2", "Shcore"].map {
-                .linkedLibrary($0, .when(platforms: [.windows]))
+            linkerSettings: ["User32", "Gdi32", "Ws2_32", "Dnsapi", "Dxva2", "Shcore"].map { library in
+                .linkedLibrary(library, .when(platforms: [.windows]))
             },
         ),
         // The Windows app: a tray agent that holds kept corrections. Windows-only; elsewhere it is a stub.
@@ -66,8 +66,8 @@ let package = Package(
             path: "Apps/D65Windows",
             exclude: ["D65Windows.manifest"],
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32", "Comctl32", "Comdlg32"].map {
-                .linkedLibrary($0, .when(platforms: [.windows]))
+            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32", "Comctl32", "Comdlg32"].map { library in
+                .linkedLibrary(library, .when(platforms: [.windows]))
             } + [
                 .unsafeFlags(
                     [

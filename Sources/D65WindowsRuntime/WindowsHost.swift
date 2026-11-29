@@ -4,6 +4,8 @@ import D65Host
 import Foundation
 import WinSDK
 
+/// What a Windows process running D65 sets up for itself: per-monitor DPI awareness, the message
+/// loop that also runs the main actor, and what a console interrupt does.
 public enum WindowsHost {
     /// Top-level windows whose keyboard works like a dialog's (see `runMessageLoop`). A window
     /// that registers here receives Return as `WM_COMMAND` `IDOK` and Esc as `IDCANCEL`.
@@ -78,9 +80,9 @@ public extension CalibrationService {
     /// The Windows host: Winsock on `port`, advertised as `_d65._tcp` over DNS-SD. A GUI that also
     /// holds corrections passes its agent's `journal`, so both record the same displays.
     static func windows(
-        port: UInt16 = 50_515,
         recordDirectory: URL,
         softwareRevision: String,
+        port: UInt16 = 50_515,
         journal: TableJournal? = nil,
     ) -> CalibrationService {
         CalibrationService(

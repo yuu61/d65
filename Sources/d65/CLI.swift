@@ -9,7 +9,7 @@ import D65Link
 import Foundation
 
 @main
-struct D65CLI {
+enum D65CLI {
     @MainActor
     static func main() {
         var arguments = Array(CommandLine.arguments.dropFirst())

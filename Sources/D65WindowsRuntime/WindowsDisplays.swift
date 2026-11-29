@@ -39,7 +39,15 @@ public struct WindowsDisplay: Hashable, Sendable {
     }
 }
 
+/// The active displays as Windows reports them, and lookups among them.
 public enum WindowsDisplayDirectory {
+    /// A display mode: its size in pixels and its refresh rate in hertz.
+    struct Mode {
+        let width: Int
+        let height: Int
+        let refresh: Double
+    }
+
     // MARK: Display configuration
 
     private struct Target {
@@ -97,6 +105,7 @@ public enum WindowsDisplayDirectory {
         DisplayInfo.preferred(in: displays.map(\.info)).flatMap { chosen in displays.first { $0.id == chosen.id } }
     }
 
+    /// The active display with this GDI number, or nil when no active display has it.
     public static func display(id: UInt32) -> WindowsDisplay? {
         online().first { $0.id == id }
     }
@@ -107,15 +116,19 @@ public enum WindowsDisplayDirectory {
     }
 
     /// Width, height and refresh rate of the display's current mode.
-    static func currentMode(deviceName: String) -> (width: Int, height: Int, refresh: Double)? {
+    static func currentMode(deviceName: String) -> Mode? {
         var mode = DEVMODEW()
         mode.dmSize = WORD(MemoryLayout<DEVMODEW>.size)
         // ENUM_CURRENT_SETTINGS is (DWORD)-1.
-        let ok = deviceName.withWide { EnumDisplaySettingsW($0, DWORD.max, &mode) }
-        guard ok else {
+        let succeeded = deviceName.withWide { EnumDisplaySettingsW($0, DWORD.max, &mode) }
+        guard succeeded else {
             return nil
         }
-        return (Int(mode.dmPelsWidth), Int(mode.dmPelsHeight), Double(mode.dmDisplayFrequency))
+        return Mode(
+            width: Int(mode.dmPelsWidth),
+            height: Int(mode.dmPelsHeight),
+            refresh: Double(mode.dmDisplayFrequency),
+        )
     }
 
     private static func configuredTargets() -> [Target] {
@@ -135,22 +148,20 @@ public enum WindowsDisplayDirectory {
             source.header.size = UInt32(MemoryLayout<DISPLAYCONFIG_SOURCE_DEVICE_NAME>.size)
             source.header.adapterId = path.sourceInfo.adapterId
             source.header.id = path.sourceInfo.id
-            _ = withUnsafeMutablePointer(to: &source) {
-                $0
-                    .withMemoryRebound(to: DISPLAYCONFIG_DEVICE_INFO_HEADER.self, capacity: 1) {
-                        DisplayConfigGetDeviceInfo($0)
-                    }
+            _ = withUnsafeMutablePointer(to: &source) { pointer in
+                pointer.withMemoryRebound(to: DISPLAYCONFIG_DEVICE_INFO_HEADER.self, capacity: 1) { header in
+                    DisplayConfigGetDeviceInfo(header)
+                }
             }
             var target = DISPLAYCONFIG_TARGET_DEVICE_NAME()
             target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME
             target.header.size = UInt32(MemoryLayout<DISPLAYCONFIG_TARGET_DEVICE_NAME>.size)
             target.header.adapterId = path.targetInfo.adapterId
             target.header.id = path.targetInfo.id
-            _ = withUnsafeMutablePointer(to: &target) {
-                $0
-                    .withMemoryRebound(to: DISPLAYCONFIG_DEVICE_INFO_HEADER.self, capacity: 1) {
-                        DisplayConfigGetDeviceInfo($0)
-                    }
+            _ = withUnsafeMutablePointer(to: &target) { pointer in
+                pointer.withMemoryRebound(to: DISPLAYCONFIG_DEVICE_INFO_HEADER.self, capacity: 1) { header in
+                    DisplayConfigGetDeviceInfo(header)
+                }
             }
             let technology = path.targetInfo.outputTechnology
             let isInternal = technology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
@@ -168,27 +179,34 @@ public enum WindowsDisplayDirectory {
     private static func gdiMonitors() -> [Monitor] {
         let list = MonitorList()
         let context = Unmanaged.passUnretained(list).toOpaque()
-        _ = EnumDisplayMonitors(nil, nil, { handle, _, _, context in
-            guard let handle else {
+        _ = EnumDisplayMonitors(
+            nil,
+            nil,
+            { handle, _, _, context in
+                guard let handle else {
+                    return true
+                }
+                var info = MONITORINFOEXW()
+                info.cbSize = DWORD(MemoryLayout<MONITORINFOEXW>.size)
+                let succeeded = withUnsafeMutablePointer(to: &info) { pointer in
+                    pointer.withMemoryRebound(to: MONITORINFO.self, capacity: 1) { GetMonitorInfoW(handle, $0) }
+                }
+                if succeeded {
+                    guard let listPointer = UnsafeRawPointer(bitPattern: Int(context)) else {
+                        preconditionFailure("EnumDisplayMonitors passes back the list it was given")
+                    }
+                    let monitorList = Unmanaged<MonitorList>.fromOpaque(listPointer).takeUnretainedValue()
+                    monitorList.monitors.append(Monitor(
+                        handle: handle,
+                        deviceName: string(fromWideTuple: info.szDevice),
+                        rect: info.rcMonitor,
+                        isPrimary: info.dwFlags & DWORD(MONITORINFOF_PRIMARY) != 0,
+                    ))
+                }
                 return true
-            }
-            var info = MONITORINFOEXW()
-            info.cbSize = DWORD(MemoryLayout<MONITORINFOEXW>.size)
-            let ok = withUnsafeMutablePointer(to: &info) {
-                $0.withMemoryRebound(to: MONITORINFO.self, capacity: 1) { GetMonitorInfoW(handle, $0) }
-            }
-            if ok {
-                let list = Unmanaged<MonitorList>.fromOpaque(UnsafeRawPointer(bitPattern: Int(context))!)
-                    .takeUnretainedValue()
-                list.monitors.append(Monitor(
-                    handle: handle,
-                    deviceName: string(fromWideTuple: info.szDevice),
-                    rect: info.rcMonitor,
-                    isPrimary: info.dwFlags & DWORD(MONITORINFOF_PRIMARY) != 0,
-                ))
-            }
-            return true
-        }, LPARAM(Int(bitPattern: context)))
+            },
+            LPARAM(Int(bitPattern: context)),
+        )
         return list.monitors
     }
 }

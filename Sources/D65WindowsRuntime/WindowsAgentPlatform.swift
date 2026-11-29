@@ -22,23 +22,34 @@ struct DisplayGone: TransferTableBackend {
 public actor WindowsTrayMonitorControl {
     private var suspended = false
 
-    public init() {}
+    /// A control that answers until `setSuspended(true)`.
+    public init() {
+        // Nothing to set up: a monitor is opened for each exchange.
+    }
 
+    /// While suspended, `read` returns nothing and `set` throws. An actor runs one call at a time,
+    /// so this returns only after an exchange already in flight has finished.
     public func setSuspended(_ value: Bool) {
         suspended = value
     }
 
+    /// The current value and range of every hardware control the monitor answers for. Empty while
+    /// suspended, when `displayID` no longer names the display with `identity`, and when nothing
+    /// answers. Blocks on DDC/CI.
     public func read(displayID: UInt32, identity: String) -> [MonitorAdjustment: DDCValue] {
         guard !suspended, let monitor = monitor(displayID, identity: identity) else {
             return [:]
         }
         var values: [MonitorAdjustment: DDCValue] = [:]
         for control in MonitorAdjustment.allCases {
-            values[control] = control.read(using: { monitor.read($0) })
+            values[control] = control.read { monitor.read($0) }
         }
         return values
     }
 
+    /// Writes one control and returns what the monitor reports afterwards. Throws an
+    /// `AdjustmentError` while suspended, when `displayID` no longer names the display with
+    /// `identity`, and when the monitor did not take the value. Blocks on DDC/CI.
     public func set(
         _ control: MonitorAdjustment,
         value: UInt16,
@@ -150,7 +161,9 @@ public struct WindowsAgentPlatform: AgentPlatform {
     }
 
     /// Physical monitor handles are opened for each exchange, so there is nothing cached to forget.
-    public func refreshMonitorControl() {}
+    public func refreshMonitorControl() {
+        // Nothing is cached, so there is nothing to refresh.
+    }
 
     public func readAdjustments(displayID: UInt32, identity: String) async -> [MonitorAdjustment: DDCValue] {
         await monitorControl.read(displayID: displayID, identity: identity)

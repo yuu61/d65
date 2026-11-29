@@ -141,13 +141,13 @@ final class FlyoutWindow {
                     guard let value = state.values[control] else {
                         continue
                     }
-                    rows.append(.slider(
+                    rows.append(.slider(PageView.Slider(
                         id: base + 1 + Int32(offset),
                         label: control.title,
                         maximum: Int(value.maximum),
                         position: Int(value.current),
                         enabled: !state.writing,
-                    ))
+                    )))
                 }
             }
             if let message = state?.message {
@@ -215,27 +215,27 @@ final class FlyoutWindow {
         if loadedGeneration != agent.controlGeneration {
             loadedGeneration = agent.controlGeneration
             for row in agent.rows where !row.display.isBuiltin {
-                let display = row.display, agent = self.agent
-                Task { await agent.loadHardwareControls(for: display) }
+                let display = row.display, correctionAgent = agent
+                Task { await correctionAgent.loadHardwareControls(for: display) }
             }
         }
         shownRows = agent.rows
-        let width = view.scale(Self.width)
+        let scaledWidth = view.scale(Self.width)
         var frame = RECT()
         GetWindowRect(handle, &frame)
-        if frame.right - frame.left != width {
+        if frame.right - frame.left != scaledWidth {
             SetWindowPos(
                 handle,
                 nil,
                 0,
                 0,
-                width,
+                scaledWidth,
                 frame.bottom - frame.top,
                 UINT(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE),
             )
         }
         let content = view.show(makePage()).height
-        var outer = RECT(left: 0, top: 0, right: width, bottom: content)
+        var outer = RECT(left: 0, top: 0, right: scaledWidth, bottom: content)
         AdjustWindowRectExForDpi(&outer, Self.style, false, Self.exStyle, view.dpi)
         let size = (width: outer.right - outer.left, height: outer.bottom - outer.top)
         let work = workArea(at: anchor)
@@ -301,7 +301,7 @@ final class FlyoutWindow {
                 return 0
             }
             // A row's correction switch is its base id; its sliders follow.
-            guard event == Int32(BN_CLICKED), id >= 1_000, (id - 1_000) % 10 == 0 else {
+            guard event == Int32(BN_CLICKED), id >= 1_000, (id - 1_000).isMultiple(of: 10) else {
                 return 0
             }
             let row = Int((id - 1_000) / 10)
@@ -320,9 +320,9 @@ final class FlyoutWindow {
             guard shownRows.indices.contains(row), MonitorAdjustment.allCases.indices.contains(offset) else {
                 return 0
             }
-            let display = shownRows[row].display, control = MonitorAdjustment.allCases[offset], agent = agent
+            let display = shownRows[row].display, control = MonitorAdjustment.allCases[offset], correctionAgent = agent
             let value = UInt16(clamping: moved.position)
-            Task { await agent.adjust(control, to: value, for: display) }
+            Task { await correctionAgent.adjust(control, to: value, for: display) }
             return 0
 
         case UINT(WM_CTLCOLORSTATIC):

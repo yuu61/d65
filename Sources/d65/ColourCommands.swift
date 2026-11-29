@@ -63,9 +63,9 @@ extension D65CLI {
             fail("target expects a spectra CSV: wavelength, red, green, blue")
         }
         let spectra = loadSpectra(path)
-        print(
-            "spectra \(spectra.source): \(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound)) nm, step \(spectra.wavelengths[1] - spectra.wavelengths[0]) nm",
-        )
+        let range = "\(Int(spectra.range.lowerBound))–\(Int(spectra.range.upperBound))"
+        let step = spectra.wavelengths[1] - spectra.wavelengths[0]
+        print("spectra \(spectra.source): \(range) nm, step \(step) nm")
         for viewer in Observer.allCases {
             do {
                 let target = try ObserverTransform.target(
@@ -75,17 +75,19 @@ extension D65CLI {
                 )
                 print(String(
                     format: "D65 for %-13@ x=%.5f y=%.5f   ΔE00 %.2f from standard D65",
-                    viewer.rawValue as NSString,
+                    viewer.rawValue,
                     target.x,
                     target.y,
                     WhiteErrorMetric.ciede2000.whiteError(target.xyz()),
                 ))
             } catch { print("D65 for \(viewer.rawValue): \(error)") }
         }
-        if let m = try? ObserverTransform.matrix(from: .cie1931TwoDegree, to: .cie2015TwoDegree, spectra: spectra) {
+        if
+            let matrix = try? ObserverTransform.matrix(from: .cie1931TwoDegree, to: .cie2015TwoDegree, spectra: spectra)
+        {
             print("XYZ(CIE 2015 2°) = M · XYZ(CIE 1931 2°) on this display:")
             for row in 0 ..< 3 {
-                print(String(format: "  % .6f  % .6f  % .6f", m[row, 0], m[row, 1], m[row, 2]))
+                print(String(format: "  % .6f  % .6f  % .6f", matrix[row, 0], matrix[row, 1], matrix[row, 2]))
             }
         }
     }

@@ -17,16 +17,16 @@ public final class WindowsSelectedDisplay: CalibrationDisplay {
     /// With a `journal`, every ramp the session writes is recorded first, so a run that dies
     /// mid-session leaves the next one able to tell D65's ramp from the display's own.
     public init(displayID: UInt32, journal: TableJournal? = nil) throws {
-        guard let display = WindowsDisplayDirectory.display(id: displayID)
+        guard let selected = WindowsDisplayDirectory.display(id: displayID)
         else {
             throw CalibrationError.displayChanged
         }
-        self.display = display
-        let ramp = WindowsGammaBackend(display: display)
-        transaction = TransferTableTransaction(backend: journal.map {
-            JournaledTransferTable(ramp, identity: display.identity, journal: $0)
+        display = selected
+        let ramp = WindowsGammaBackend(display: selected)
+        transaction = TransferTableTransaction(backend: journal.map { tableJournal in
+            JournaledTransferTable(ramp, identity: selected.identity, journal: tableJournal)
         } ?? ramp)
-        monitor = WindowsMonitorControl(display: display)
+        monitor = WindowsMonitorControl(display: selected)
         var settings: [String: UInt16] = [:]
         // Guarded settings decide staleness later; brightness and input are recorded for context only.
         for (name, code) in MCCS.guardedSettings + [("brightness", MCCS.luminance), ("input", MCCS.inputSource)] {
@@ -35,12 +35,12 @@ public final class WindowsSelectedDisplay: CalibrationDisplay {
             }
         }
         context = DisplayContext(
-            identity: display.identity,
-            name: display.name,
-            displayID: display.id,
-            width: display.width,
-            height: display.height,
-            refreshRate: display.refreshRate,
+            identity: selected.identity,
+            name: selected.name,
+            displayID: selected.id,
+            width: selected.width,
+            height: selected.height,
+            refreshRate: selected.refreshRate,
             monitorSettings: settings,
         )
     }
