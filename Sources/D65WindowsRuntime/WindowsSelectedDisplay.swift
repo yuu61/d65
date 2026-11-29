@@ -1,4 +1,5 @@
 #if os(Windows)
+import D65Agent
 import D65Calibration
 import D65Core
 import D65Display
@@ -11,10 +12,15 @@ import Foundation
     private let transaction: TransferTableTransaction
     private let monitor: WindowsMonitorControl?
 
-    public init(displayID: UInt32) throws {
+    /// With a `journal`, every ramp the session writes is recorded first, so a run that dies
+    /// mid-session leaves the next one able to tell D65's ramp from the display's own.
+    public init(displayID: UInt32, journal: TableJournal? = nil) throws {
         guard let display = WindowsDisplayDirectory.display(id: displayID) else { throw CalibrationError.displayChanged }
         self.display = display
-        transaction = TransferTableTransaction(backend: WindowsGammaBackend(display: display))
+        let ramp = WindowsGammaBackend(display: display)
+        transaction = TransferTableTransaction(backend: journal.map {
+            JournaledTransferTable(ramp, identity: display.identity, journal: $0)
+        } ?? ramp)
         monitor = WindowsMonitorControl(display: display)
         var settings: [String: UInt16] = [:]
         // Guarded settings decide staleness later; brightness and input are recorded for context only.

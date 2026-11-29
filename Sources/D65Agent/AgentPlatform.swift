@@ -31,6 +31,15 @@ public protocol AgentPlatform: Sendable {
     /// While suspended, reads return nothing and writes fail. Returns after any exchange in flight
     /// has finished, so a session can start measuring once it returns.
     func setAdjustmentsSuspended(_ suspended: Bool) async
+
+    /// Put back any display's original table that an earlier run left on it. Called once, before
+    /// the agent holds anything. Only platforms whose tables outlive the process need it (Windows);
+    /// on macOS the system reverts them when the process exits.
+    @MainActor func recoverLeftoverTables() -> [TableJournal.Recovery]
+}
+
+extension AgentPlatform {
+    @MainActor public func recoverLeftoverTables() -> [TableJournal.Recovery] { [] }
 }
 
 public enum AgentLogLevel: Sendable {

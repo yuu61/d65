@@ -33,6 +33,8 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         var tables: [UInt32: FakeTable] = [:]
     }
     private let lock = NSLock()
+    /// When set, tables are journaled as on Windows, where they outlive the process.
+    var journal: TableJournal?
     private var state = State()
     private func locked<T>(_ body: (inout State) -> T) -> T { lock.withLock { body(&state) } }
 
@@ -60,7 +62,17 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
 
     @MainActor func onlineDisplays() -> [DisplayInfo] { displays }
     @MainActor func isAwake(displayID: UInt32) -> Bool { true }
-    @MainActor func transferTable(displayID: UInt32) -> any TransferTableBackend { table(displayID) }
+    @MainActor func transferTable(displayID: UInt32) -> any TransferTableBackend {
+        guard let journal, let display = displays.first(where: { $0.id == displayID }) else { return table(displayID) }
+        return JournaledTransferTable(table(displayID), identity: display.identity, journal: journal)
+    }
+    @MainActor func recoverLeftoverTables() -> [TableJournal.Recovery] {
+        guard let journal else { return [] }
+        var tables: [String: FakeTable] = [:]
+        for display in displays { tables[display.identity] = table(display.id) }
+        let online = tables
+        return journal.recoverLeftovers(online: Array(online.keys)) { online[$0] }
+    }
     @MainActor func resetSystemColours() {
         let tables = locked { state in state.resets += 1; return Array(state.tables.values) }
         for table in tables { table.systemReset() }
@@ -270,6 +282,24 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
         XCTAssertEqual(agent.releaseAll(), 0)
         XCTAssertTrue(platform.table(k27.id).isOriginal)
         XCTAssertEqual(agent.heldCount, 0)
+    }
+
+    /// Windows: the process died holding a correction, and the ramp stayed on the display.
+    func testARestartAfterACrashHoldsTheCorrectionOnce() async throws {
+        let journalURL = directory.appendingPathComponent("TableJournal.json")
+        platform.journal = TableJournal(url: journalURL)
+        let (crashed, _) = try startedAgent()
+        let table = platform.table(k27.id)
+        let corrected = table.table
+        _ = crashed   // no releaseAll: the process is gone
+
+        platform.journal = TableJournal(url: journalURL)
+        let restarted = CorrectionAgent(platform: platform, store: CorrectionStore(url: store.url), clock: FakeClock())
+        restarted.start()
+        XCTAssertEqual(table.table.blue, corrected.blue, "held once, not on top of the ramp the crashed run left")
+        XCTAssertEqual(restarted.releaseAll(), 0)
+        XCTAssertTrue(table.isOriginal)
+        XCTAssertEqual(platform.journal?.identities, [], "nothing of D65's is left on the display")
     }
 
     func testShowcaseNeverAsksForATable() async throws {

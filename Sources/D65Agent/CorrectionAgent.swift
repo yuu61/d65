@@ -107,6 +107,15 @@ public enum AgentSummary: Sendable, Equatable {
             }
             return
         }
+        // Before anything is held: a table an earlier run left behind must not be captured as the original.
+        for recovery in platform.recoverLeftoverTables() {
+            switch recovery {
+            case .restored(let identity):
+                log(.notice, .correction, "restored the original table an earlier run left on \(identity)")
+            case .superseded(let identity):
+                log(.info, .correction, "an earlier run's table on \(identity) was already replaced; record dropped")
+            }
+        }
         refresh()
         pollMonitorSettings()
     }

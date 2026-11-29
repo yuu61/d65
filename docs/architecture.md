@@ -17,7 +17,7 @@ owns the workflow used by the CLI and Mac app. Platform and transport adapters s
 | D65Host | the probe service: connection lease, placement, runs, completion messages | Calibration, Link, Measurement |
 | D65Desktop | the session flow a desktop GUI shows (Prepare → Review) and its hand-off with the agent | Agent, Host, Calibration |
 | D65MacRuntime | Network.framework listener, AppKit patch window, selected display, the agent's macOS platform | Host, Agent, Calibration, Link, Display |
-| D65WindowsRuntime | Winsock listener with DNS-SD, Win32 patch window, GDI gamma ramps, dxva2 DDC/CI | Host, Calibration, Link, Display |
+| D65WindowsRuntime | Winsock listener with DNS-SD, Win32 patch window, GDI gamma ramps, dxva2 DDC/CI, the agent's Windows platform | Host, Agent, Calibration, Link, Display |
 | d65 / D65Mac | command/UI configuration and presentation of results; D65Mac wraps the agent and the session flow | libraries above |
 
 The probe reads the ambient-light sensor through a private IOHID monitor client, restricted by
@@ -35,6 +35,16 @@ Network.framework, AppKit and CoreGraphics; Windows uses Winsock and `DnsService
 topmost Win32 window, `SetDeviceGammaRamp` and the dxva2 monitor configuration API. One difference
 matters for safety: macOS reverts gamma tables when the process exits, Windows keeps them, so the
 Windows host restores on Ctrl-C and console close as well as at the end of every run.
+
+A process that dies anyway leaves its ramp on the display, and the next run would capture that
+ramp as the original and correct it again. `D65Agent.TableJournal` records, before every write,
+the display's original ramp and the ramp written. `WindowsAgentPlatform` routes the agent's ramps
+through it, and so does `CalibrationService.windows(…, journal:)` for a session's. At start the
+agent restores any ramp an earlier run left (`recoverLeftoverTables`), and a capture that still
+finds D65's ramp on a display uses the recorded original instead. A display whose ramp has since
+been changed by anything else keeps that ramp, which becomes its original. Verified on a DELL
+S2725QC with a linear and a non-linear original. The agent leaves out displays Windows reports
+without a device path, whose only name is `\\.\DISPLAYn`.
 
 ## Session ownership
 
