@@ -6,6 +6,7 @@
 // The mark is the product's ring-and-dot glyph: a held white point. Behind it runs a short arc of
 // the Planckian locus, cool at the lower left and warm at the upper right, passing through the dot
 // where it turns neutral. Surfaces are equal-RGB greys, as in the apps.
+// swiftlint:disable file_length - a script run with `swift <file>` has to be a single file
 import AppKit
 import CoreGraphics
 import Foundation

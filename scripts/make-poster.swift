@@ -5,6 +5,7 @@
 // Laid out in SwiftUI and rasterised with ImageRenderer at 2×. The icon is the rendered app icon
 // (docs/images/icon-*.png from make-icons.swift); every number is from the code's defaults or the
 // recorded K27 session (docs/experiments.md §14).
+// swiftlint:disable file_length - a script run with `swift <file>` has to be a single file
 import AppKit
 import SwiftUI
 
