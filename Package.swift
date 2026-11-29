@@ -51,6 +51,26 @@ let package = Package(
                 .linkedLibrary($0, .when(platforms: [.windows]))
             }
         ),
+        // The Windows app: a tray agent that holds kept corrections. Windows-only; elsewhere it is a stub.
+        // The linker flags make it a GUI program (no console) and embed its manifest (visual styles,
+        // per-monitor DPI); the manifest path is relative to the package root, where `swift build` runs.
+        .executableTarget(
+            name: "D65Windows",
+            dependencies: [
+                "D65Agent", "D65Calibration", "D65Desktop", "D65Display",
+                .target(name: "D65WindowsRuntime", condition: .when(platforms: [.windows])),
+            ],
+            path: "Apps/D65Windows",
+            exclude: ["D65Windows.manifest"],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32"].map {
+                .linkedLibrary($0, .when(platforms: [.windows]))
+            } + [
+                .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup",
+                              "-Xlinker", "/MANIFEST:EMBED", "-Xlinker", "/MANIFESTINPUT:Apps/D65Windows/D65Windows.manifest"],
+                             .when(platforms: [.windows])),
+            ]
+        ),
         .executableTarget(
             name: "d65",
             dependencies: [

@@ -2,6 +2,7 @@ import AppKit
 import D65Agent
 import D65Calibration
 import D65Core
+import D65Desktop
 import D65Display
 import D65MacRuntime
 import Observation
@@ -133,7 +134,7 @@ import SwiftUI
     }
 }
 
-/// How a display's state reads in the menu.
+/// The menu's glyph for a display. Its status line and note come from D65Desktop, shared with Windows.
 extension DisplayStatus {
     var glyph: WhitePointGlyph.Mode {
         if error != nil { return .critical }
@@ -141,22 +142,6 @@ extension DisplayStatus {
         case .held, .previewing: return stale == nil ? .held : .stale
         case .paused: return .paused
         case .none: return .none
-        }
-    }
-
-    /// A caution under the status line, when the guard can't confirm the monitor's settings.
-    var note: String? { caution.map { "Can’t verify monitor settings: \($0.lowercased())" } }
-
-    var statusLine: String {
-        if let error { return error }
-        guard let correction else { return display.isBuiltin ? "Not calibrated · built-in" : "Not calibrated" }
-        if let stale { return "Stale · \(stale.description)" }
-        switch hold {
-        case .paused: return "Correction off · \((correction.metric ?? .ciede2000).label) \(Format.deltaE(correction.deltaE)) when on"
-        case .previewing: return "Previewing"
-        default:
-            let viewer = correction.viewerObserver.map { " for \($0.rawValue)" } ?? ""
-            return "Corrected\(viewer) · \((correction.metric ?? .ciede2000).label) \(Format.deltaE(correction.deltaE)) · \(Format.relative(correction.createdAt))"
         }
     }
 }
