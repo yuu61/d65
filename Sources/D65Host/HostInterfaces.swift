@@ -40,20 +40,6 @@ public protocol HostOverlay: PatchPresenter, AnyObject {
     func setProgress(_ text: String, fraction: Double?)
 }
 
-/// What a platform provides to `CalibrationService`.
-public struct HostPlatform {
-    public var makeOverlay: @MainActor (_ displayID: UInt32) -> (any HostOverlay)?
-    public var makeDisplay: @MainActor (_ displayID: UInt32) throws -> any CalibrationDisplay
-
-    public init(
-        makeOverlay: @escaping @MainActor (UInt32) -> (any HostOverlay)?,
-        makeDisplay: @escaping @MainActor (UInt32) throws -> any CalibrationDisplay,
-    ) {
-        self.makeOverlay = makeOverlay
-        self.makeDisplay = makeDisplay
-    }
-}
-
 /// The phone's body in millimetres, for the placement outline.
 public enum PhoneOutline {
     /// Width × height for models seen by the probe; others use a 6.1-inch body.
@@ -63,7 +49,28 @@ public enum PhoneOutline {
         "iPhone17,3": (71.5, 147.6), "iPhone17,4": (77.8, 160.9),
     ]
 
+    /// The body size for a device model identifier such as `iPhone18,4`. A model that is unknown
+    /// or missing gets the 6.1-inch body, 71.5 × 147.6 mm.
     public static func millimetres(model: String?) -> (width: Double, height: Double) {
         model.flatMap { millimetres[$0] } ?? (71.5, 147.6)
+    }
+}
+
+/// What a platform provides to `CalibrationService`.
+public struct HostPlatform {
+    /// Makes the patch window for a display, or nil when the display isn't there any more.
+    public var makeOverlay: @MainActor (_ displayID: UInt32) -> (any HostOverlay)?
+    /// Selects a display for one run: its transfer table, DDC/CI controls and current mode.
+    /// Throws when the display isn't there any more.
+    public var makeDisplay: @MainActor (_ displayID: UInt32) throws -> any CalibrationDisplay
+
+    /// A platform from its two factories. The service asks for an overlay when it first shows a
+    /// patch on a display, and for the display at the start of every run.
+    public init(
+        makeOverlay: @escaping @MainActor (UInt32) -> (any HostOverlay)?,
+        makeDisplay: @escaping @MainActor (UInt32) throws -> any CalibrationDisplay,
+    ) {
+        self.makeOverlay = makeOverlay
+        self.makeDisplay = makeDisplay
     }
 }

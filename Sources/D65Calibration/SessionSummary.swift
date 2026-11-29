@@ -23,8 +23,8 @@ public struct SessionSummary: Sendable, Equatable {
     public init(record: ExperimentRecord) {
         let display = record.display.name
         let before = record.baselineDeltaE, best = record.bestDeltaE
-        let improved = record.bestGains.map { !$0.isIdentity } == true && before != nil && best != nil
-            && best! < before! && best! <= record.configuration.gate.maximumPostCorrectionDeltaE
+        let improvement = Self.improvement(in: record)
+        let improved = improvement != nil
         let fmt = { (value: Double) in String(format: "%.1f", value) }
         let unit = record.configuration.metric.label
 
@@ -41,7 +41,8 @@ public struct SessionSummary: Sendable, Equatable {
         case .converged:
             tone = .success
             title = "White is within tolerance"
-            detail = "\(unit) to D65 went from \(fmt(before ?? .nan)) to \(fmt(best ?? .nan)), measured in this session."
+            detail = "\(unit) to D65 went from \(fmt(before ?? .nan)) to \(fmt(best ?? .nan)), "
+                + "measured in this session."
             suggestion = nil
             canKeep = improved
             canRetry = true
@@ -49,9 +50,10 @@ public struct SessionSummary: Sendable, Equatable {
         case .stoppedImproving, .exhausted:
             tone = improved ? .partial : .info
             title = improved ? "Improved, then levelled off" : "No pass improved the white"
-            detail = improved
-                ? "\(unit) went from \(fmt(before!)) to \(fmt(best!)). Further passes didn’t help, so the best pass is shown."
-                : "Every measured correction was no better than the original, so nothing is applied."
+            detail = improvement.map { errors in
+                "\(unit) went from \(fmt(errors.before)) to \(fmt(errors.best)). "
+                    + "Further passes didn’t help, so the best pass is shown."
+            } ?? "Every measured correction was no better than the original, so nothing is applied."
             suggestion = improved ? nil : "Make sure the phone stays flat and still, then try again."
             canKeep = improved
             canRetry = true
@@ -59,7 +61,9 @@ public struct SessionSummary: Sendable, Equatable {
         case .confirmed:
             tone = .success
             title = "Already within tolerance"
-            detail = "White measured \(unit) \(fmt(before ?? .nan)) from D65, inside the \(fmt(record.configuration.gate.minimumPreCorrectionDeltaE)) threshold. No correction is needed."
+            let threshold = fmt(record.configuration.gate.minimumPreCorrectionDeltaE)
+            detail = "White measured \(unit) \(fmt(before ?? .nan)) from D65, inside the \(threshold) threshold. "
+                + "No correction is needed."
             suggestion = nil
             canKeep = false
             canRetry = true
@@ -68,7 +72,8 @@ public struct SessionSummary: Sendable, Equatable {
             tone = .info
             title = "No correction passed the quality gate"
             detail = record.terminationReason.contains("luminance")
-                ? "Fixing this white would dim the screen by more than \(Int(record.configuration.gate.maximumLuminanceLoss * 100)) %. \(display) is unchanged."
+                ? ("Fixing this white would dim the screen by more than "
+                    + "\(Int(record.configuration.gate.maximumLuminanceLoss * 100)) %. \(display) is unchanged.")
                 : "No correction was predicted to help enough. \(display) is unchanged."
             suggestion = "Try the monitor’s 6500 K or sRGB picture preset, then calibrate again."
             canKeep = false
@@ -77,7 +82,8 @@ public struct SessionSummary: Sendable, Equatable {
         case .measured:
             tone = .info
             title = "Measurement complete"
-            detail = before.map { "White measured \(unit) \(fmt($0)) from D65. Nothing was changed." } ?? "Nothing was changed."
+            detail = before.map { "White measured \(unit) \(fmt($0)) from D65. Nothing was changed." }
+                ?? "Nothing was changed."
             suggestion = nil
             canKeep = false
             canRetry = true
@@ -104,12 +110,14 @@ public struct SessionSummary: Sendable, Equatable {
             case .invalidMeasurement:
                 tone = .warning
                 title = "The phone read almost no light"
-                detail = "Its top edge, where the sensor is, must sit inside the outline, pressed flat against the screen."
+                detail = "Its top edge, where the sensor is, must sit inside the outline, "
+                    + "pressed flat against the screen."
 
             case .disconnected:
                 tone = .warning
                 title = "The iPhone disconnected during \(phase)"
-                detail = "Keep D65 Probe open and the phone on the same Wi-Fi. \(display) is back to its original white."
+                detail = "Keep D65 Probe open and the phone on the same Wi-Fi. "
+                    + "\(display) is back to its original white."
 
             case .displayChanged:
                 tone = .warning
@@ -130,5 +138,18 @@ public struct SessionSummary: Sendable, Equatable {
             return .confirmed
         }
         return Self(record: record).canKeep ? .improved : .rejected
+    }
+
+    /// The baseline and best error of a result worth keeping: a correction other than identity that
+    /// beat the baseline and passes the gate's ceiling. Nil for every other session.
+    private static func improvement(in record: ExperimentRecord) -> (before: Double, best: Double)? {
+        guard
+            let before = record.baselineDeltaE, let best = record.bestDeltaE,
+            record.bestGains.map({ !$0.isIdentity }) == true,
+            best < before, best <= record.configuration.gate.maximumPostCorrectionDeltaE
+        else {
+            return nil
+        }
+        return (before, best)
     }
 }

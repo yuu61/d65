@@ -24,6 +24,7 @@ public protocol CorrectionKeeping: AnyObject {
 public protocol CalibrationSessionHost: AnyObject {
     var onEvent: ((SessionEvent) -> Void)? { get set }
     var showsProgressOnPatches: Bool { get set }
+
     func start()
     /// Cancel any run, wait for the engine to restore the display, and stop listening.
     func stop() async

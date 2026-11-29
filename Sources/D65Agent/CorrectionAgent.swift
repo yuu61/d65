@@ -69,7 +69,8 @@ public enum AgentSummary: Sendable, Equatable {
 /// The platform shell drives it: it calls `start()` once, `displaysReconfigured()` when the display
 /// configuration changes, `systemDidWake()` after sleep, and `pollMonitorSettings()` every
 /// `pollInterval` seconds.
-@MainActor @Observable
+@MainActor
+@Observable
 public final class CorrectionAgent {
     public struct HardwareControls: Sendable, Equatable {
         public var values: [MonitorAdjustment: DDCValue] = [:]
@@ -87,16 +88,23 @@ public final class CorrectionAgent {
         let displayID: UInt32
     }
 
+    /// How often, in seconds, the shell should call `pollMonitorSettings()`.
     nonisolated public static let pollInterval: Double = 30
     /// DDC endpoints often answer only a few seconds after wake; polls wait until then.
     nonisolated public static let wakeQuietSeconds: Double = 5
 
+    /// One row per online display: its kept correction, what is on the screen and the guard's verdict.
     public private(set) var rows: [DisplayStatus] = []
+    /// Each display's DDC/CI controls as last read or written, by display identity. A display has
+    /// no entry until `loadHardwareControls(for:)` has run for it.
     public private(set) var hardwareControls: [String: HardwareControls] = [:]
+    /// True from `prepareForCalibration` until the controls are back after `finishCalibration`.
+    /// Meanwhile nothing loads or adjusts them: the session owns the DDC/CI bus.
     public private(set) var controlsPaused = false
     /// Changes whenever hardware-control values may be out of date; a UI reloads them on change.
     public private(set) var controlGeneration = UUID()
 
+    /// The kept corrections on disk. `keep` and `removeCorrection` write it.
     public let store: CorrectionStore
     /// False only in the debug showcase: nothing may write a gamma table.
     public let holdsDisplays: Bool
@@ -118,6 +126,8 @@ public final class CorrectionAgent {
         holds.values.filter { $0.hold.state == .held || $0.hold.state == .previewing }.count
     }
 
+    /// The most serious state among the rows: an error, else a held correction that is stale, else
+    /// a held correction, else idle.
     public var summary: AgentSummary {
         if rows.contains(where: { $0.error != nil }) {
             return .error
@@ -125,7 +135,7 @@ public final class CorrectionAgent {
         if rows.contains(where: { $0.stale != nil && $0.hold == .held }) {
             return .stale
         }
-        return rows.contains(where: { $0.hold == .held }) ? .holding : .idle
+        return rows.contains { $0.hold == .held } ? .holding : .idle
     }
 
     /// `holdsDisplays: false` reads the store and the monitors but never writes a gamma table
@@ -165,8 +175,8 @@ public final class CorrectionAgent {
         guard holdsDisplays else {
             rows = platform.onlineDisplays().map { display in
                 let correction = store.correction(for: display.identity, modeSignature: display.modeSignature)
-                let verdict = correction.map {
-                    $0.check(
+                let verdict = correction.map { stored in
+                    stored.check(
                         modeSignature: display.modeSignature,
                         monitor: platform.monitorReading(displayID: display.id),
                     )
@@ -212,9 +222,10 @@ public final class CorrectionAgent {
             controlGeneration = UUID()
             hardwareControls = [:]
             for display in online where !rows.contains(where: { $0.display == display }) {
+                let builtin = display.isBuiltin ? ", built-in" : ""
                 log(.notice, .display, """
                 display online: \(display.name) [\(display.id)] \
-                \(display.width)×\(display.height) @ \(Int(display.refreshRate.rounded())) Hz\(display.isBuiltin ? ", built-in" : "")
+                \(display.width)×\(display.height) @ \(Int(display.refreshRate.rounded())) Hz\(builtin)
                 """)
             }
             for row in rows where !online.contains(row.display) {
@@ -300,9 +311,9 @@ public final class CorrectionAgent {
             return nil
         }
         log(.debug, .ddc, "polling guarded settings on \(targets.count) display(s)")
-        let platform = platform
+        let agentPlatform = platform
         return Task.detached(priority: .utility) { [weak self] in
-            let results = Self.read(targets, from: platform)
+            let results = Self.read(targets, from: agentPlatform)
             await self?.apply(results)
         }
     }
@@ -330,6 +341,9 @@ public final class CorrectionAgent {
 
     // MARK: Hardware controls
 
+    /// Read the display's DDC/CI controls into `hardwareControls`. It does nothing for a built-in
+    /// display, while the controls are paused, or while that display is already being read or
+    /// written. A result that arrives after `controlGeneration` has changed is dropped.
     public func loadHardwareControls(for display: DisplayInfo) async {
         guard
             !display.isBuiltin, !controlsPaused,
@@ -350,14 +364,17 @@ public final class CorrectionAgent {
         if values.isEmpty {
             log(.info, .ddc, "no DDC/CI controls answered on \(display.name)")
         } else {
-            let summary = values.sorted { $0.key.title < $1.key.title }
+            let readout = values.sorted { $0.key.title < $1.key.title }
                 .map { "\($0.key.title) \($0.value.current)/\($0.value.maximum)" }
                 .joined(separator: ", ")
-            log(.info, .ddc, "read \(display.name): \(summary)")
+            log(.info, .ddc, "read \(display.name): \(readout)")
         }
         hardwareControls[display.identity] = HardwareControls(values: values)
     }
 
+    /// Write one control and keep what the monitor reports afterwards; when the write fails, the
+    /// display's `HardwareControls.message` says why. The control must have been loaded first, and
+    /// nothing is written while the controls are paused or another read or write is running.
     public func adjust(_ control: MonitorAdjustment, to value: UInt16, for display: DisplayInfo) async {
         guard
             holdsDisplays, !controlsPaused,
@@ -398,7 +415,8 @@ public final class CorrectionAgent {
                 state.message = "Couldn’t verify \(control.title.lowercased()). Refresh to read the monitor."
 
             default:
-                state.message = "Couldn’t change \(control.title.lowercased()). Check that DDC/CI is enabled in the monitor’s menu."
+                state.message = "Couldn’t change \(control.title.lowercased()). "
+                    + "Check that DDC/CI is enabled in the monitor’s menu."
             }
         }
         guard
@@ -417,6 +435,8 @@ public final class CorrectionAgent {
 
     // MARK: User actions
 
+    /// Turn a display's held correction off or back on. Off shows the original table and keeps the
+    /// stored correction. The choice isn't saved: after a relaunch the correction is held again.
     public func setEnabled(_ enabled: Bool, for identity: String) {
         guard let entry = holds[identity] else {
             refresh()
@@ -440,6 +460,7 @@ public final class CorrectionAgent {
         try? holds[identity]?.hold.showOriginal(original)
     }
 
+    /// Restore the display's original table and delete every correction stored for it.
     public func removeCorrection(for identity: String) {
         let name = name(of: identity)
         try? holds[identity]?.hold.release()

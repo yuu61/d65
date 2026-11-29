@@ -6,13 +6,18 @@ import Foundation
 /// One serialized workflow shared by CLI and app. Hardware/network/UI are injected boundaries.
 @MainActor
 public final class CalibrationEngine {
+    /// Where the current or latest run is in its lifecycle: `.idle` before the first run, `.finished`
+    /// after one has ended. The record's `stateHistory` keeps every step.
     public private(set) var state: CalibrationState = .idle
     /// Progress for presentation only; the record remains the source of truth.
     public var onProgress: ((CalibrationProgress) -> Void)?
 
     private var running = false
 
-    public init() {}
+    /// An idle engine. It holds no hardware: each run is given its display, probe and presenter.
+    public init() {
+        // Nothing to set up: every dependency arrives with `run`.
+    }
 
     /// CIEDE2000 white error at Y=1, the default metric. Sessions use their configured metric.
     public static func whiteError(_ white: XYZ) -> Double {
@@ -80,8 +85,8 @@ public final class CalibrationEngine {
         }
     }
 
-    private static func xyDistance(_ a: XYZ, _ b: XYZ) -> Double {
-        guard let a = a.chromaticity, let b = b.chromaticity else {
+    private static func xyDistance(_ first: XYZ, _ second: XYZ) -> Double {
+        guard let a = first.chromaticity, let b = second.chromaticity else {
             return .infinity
         }
         return hypot(a.x - b.x, a.y - b.y)
@@ -91,6 +96,14 @@ public final class CalibrationEngine {
         abs(value.y / baseline.y - 1) <= 0.05 && xyDistance(value, baseline) <= 0.002
     }
 
+    /// Run one session in `configuration.mode` and return its record. However the run ends, the
+    /// engine first restores what it captured from the display, closes the presenter and saves the
+    /// record.
+    ///
+    /// Measurement and hardware failures and cancellation don't throw: they are the record's
+    /// `outcome` and `failure`, and a restoration that failed is in `restorationErrors`. It throws
+    /// `CalibrationError.busy` while another run is in progress, and `RecordSaveError`, which carries
+    /// the record, when `recorder` can't store it.
     public func run(
         configuration: CalibrationConfiguration,
         display: any CalibrationDisplay,
@@ -187,7 +200,7 @@ public final class CalibrationEngine {
                 let gains = RGBGains(r: 1, g: 1, b: 0.7)
                 try apply(gains, record: &record, display: display, clock: clock)
                 transition(.verifying, record: &record)
-                let m = try await measure(
+                let measured = try await measure(
                     .white,
                     record: &record,
                     display: display,
@@ -198,8 +211,8 @@ public final class CalibrationEngine {
                 record.passes.append(CorrectionPass(
                     number: 1,
                     gains: gains,
-                    measured: m,
-                    deltaE: metric.whiteError(m, target: target),
+                    measured: measured,
+                    deltaE: metric.whiteError(measured, target: target),
                 ))
                 record.outcome = .measured
                 record.terminationReason = "Fixed gamma gain tested"
@@ -451,17 +464,17 @@ public final class CalibrationEngine {
         guard let white = emitted["white"], white.y > 0 else {
             return 2.2
         }
-        var xx = 0.0, xy = 0.0, count = 0
+        var sumXX = 0.0, sumXY = 0.0, count = 0
         for (name, level) in [("grey20", 0.2), ("grey40", 0.4), ("grey60", 0.6), ("grey80", 0.8)] {
             guard let y = emitted[name]?.y, y > 0.5, y < white.y else {
                 continue
             }
             let x = log(level)
-            xx += x * x
-            xy += x * log(y / white.y)
+            sumXX += x * x
+            sumXY += x * log(y / white.y)
             count += 1
         }
-        return count >= 3 ? min(2.8, max(1.6, xy / xx)) : 2.2
+        return count >= 3 ? min(2.8, max(1.6, sumXY / sumXX)) : 2.2
     }
 
     private func testControl(

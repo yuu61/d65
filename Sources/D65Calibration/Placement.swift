@@ -42,7 +42,9 @@ public struct DepthAlignmentFeedback: Sendable {
         latest?.blocksColourSampling == true
     }
 
-    public init() {}
+    public init() {
+        // Starts with no reading received.
+    }
 
     public mutating func receive(_ reading: DepthAlignmentReading, at now: Date) {
         latest = reading
@@ -87,7 +89,9 @@ public struct PlacementMonitor: Sendable {
     private var lastSampleAt: Date?
     private var lastLuminance: Double?
 
-    public init() {}
+    public init() {
+        // Every threshold starts at its default.
+    }
 
     public mutating func add(_ sample: MeasurementSample, stable: Bool, at now: Date) -> PlacementReading {
         lastSampleAt = now

@@ -53,8 +53,10 @@ public struct MetricReport: Codable, Sendable, Equatable {
     public let best: Double
 }
 
+/// Where a finished session's record is stored.
 @MainActor
 public protocol ExperimentRecorder {
+    /// Store the record of one finished session. The engine reports a throw as `RecordSaveError`.
     func save(_ record: ExperimentRecord) throws
 }
 
@@ -125,15 +127,15 @@ public struct ExperimentRecord: Codable, Sendable {
             "display \(display.name) [\(display.identity)], probe \(probe.model), revision \(softwareRevision)",
         ]
         for patch in measurements {
-            let xy = patch.mean.chromaticity
+            let chromaticity = patch.mean.chromaticity
             lines.append(String(
                 format: "  %@ n=%d Y=%.2f ±%.3f x=%.4f y=%.4f",
                 patch.request.phase,
                 patch.samples.count,
                 patch.mean.y,
                 patch.standardError.y,
-                xy?.x ?? 0,
-                xy?.y ?? 0,
+                chromaticity?.x ?? 0,
+                chromaticity?.y ?? 0,
             ))
         }
         lines.append(String(format: "gamma %.3f", gamma))
