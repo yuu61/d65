@@ -105,6 +105,14 @@ public struct AlignmentSamplingGate: Sendable {
 
 /// Plane fit over a central depth ROI. Heuristic quality gates are not a sensor-accuracy guarantee.
 public enum DepthAlignmentEstimator {
+    /// A plane fitted to surface points: where it crosses the optical axis (metres), its tilt away from
+    /// facing the camera (degrees) and the RMS distance of the points from it (metres).
+    private struct PlaneFit {
+        let distance: Double
+        let tilt: Double
+        let residual: Double
+    }
+
     /// Fits a plane to depth pixels and reports its distance along the camera's optical axis, its tilt
     /// away from facing the camera, and the RMS distance of the pixels from it.
     ///
@@ -123,49 +131,12 @@ public enum DepthAlignmentEstimator {
         guard
             cameraValues.allSatisfy(\.isFinite),
             camera.focalLengthX > 0, camera.focalLengthY > 0,
-            pixels.count >= 16
+            pixels.count >= 16,
+            let kept = surfacePixels(pixels), let fit = fitPlane(points(kept, camera: camera))
         else {
             return unavailable
         }
-        // A chosen advisory working window, not a claim about the hardware's minimum range.
-        let usable = pixels
-            .filter { $0.x.isFinite && $0.y.isFinite && $0.meters.isFinite && (0.15 ... 1.5).contains($0.meters) }
-        guard usable.count >= 16, Double(usable.count) / Double(pixels.count) >= 0.6 else {
-            return unavailable
-        }
-        let sorted = usable.map(\.meters).sorted()
-        let median = sorted[sorted.count / 2]
-        let kept = usable.filter { abs($0.meters - median) <= max(0.03, median * 0.12) }
-        guard kept.count >= 16, Double(kept.count) / Double(pixels.count) >= 0.6 else {
-            return unavailable
-        }
-        let points = kept.map { pixel in
-            let x = (pixel.x - camera.principalPointX) / camera.focalLengthX * pixel.meters
-            let y = (pixel.y - camera.principalPointY) / camera.focalLengthY * pixel.meters
-            return SIMD3(x, y, pixel.meters)
-        }
-        let mean = points.reduce(SIMD3<Double>.zero, +) / Double(points.count)
-        var sumXX = 0.0, sumXY = 0.0, sumYY = 0.0, sumXZ = 0.0, sumYZ = 0.0
-        for point in points {
-            let offset = point - mean
-            sumXX += offset.x * offset.x
-            sumXY += offset.x * offset.y
-            sumYY += offset.y * offset.y
-            sumXZ += offset.x * offset.z
-            sumYZ += offset.y * offset.z
-        }
-        let determinant = sumXX * sumYY - sumXY * sumXY
-        guard determinant.isFinite, determinant > 1e-12 else {
-            return unavailable
-        }
-        let a = (sumXZ * sumYY - sumYZ * sumXY) / determinant
-        let b = (sumYZ * sumXX - sumXZ * sumXY) / determinant
-        let distance = mean.z - a * mean.x - b * mean.y // Intersection with the camera's optical axis.
-        let normalLength = sqrt(1 + a * a + b * b)
-        let tilt = atan(hypot(a, b)) * 180 / .pi
-        let residual = sqrt(points.reduce(0) { sum, point in
-            sum + pow((point.z - a * point.x - b * point.y - distance) / normalLength, 2)
-        } / Double(points.count))
+        let distance = fit.distance, tilt = fit.tilt, residual = fit.residual
         guard
             [distance, tilt, residual].allSatisfy(\.isFinite), (0.15 ... 1.5).contains(distance),
             tilt <= 65, residual <= max(0.003, distance * 0.01)
@@ -179,5 +150,60 @@ public enum DepthAlignmentEstimator {
             tiltDegrees: tilt,
             residualMeters: residual,
         )
+    }
+
+    /// The pixels in the working window and near their median depth, or nil when fewer than 16 of
+    /// them, or less than 60 % of all `pixels`, are left after either step.
+    private static func surfacePixels(_ pixels: [DepthPixel]) -> [DepthPixel]? {
+        // A chosen advisory working window, not a claim about the hardware's minimum range.
+        let usable = pixels
+            .filter { $0.x.isFinite && $0.y.isFinite && $0.meters.isFinite && (0.15 ... 1.5).contains($0.meters) }
+        guard usable.count >= 16, Double(usable.count) / Double(pixels.count) >= 0.6 else {
+            return nil
+        }
+        let sorted = usable.map(\.meters).sorted()
+        let median = sorted[sorted.count / 2]
+        let kept = usable.filter { abs($0.meters - median) <= max(0.03, median * 0.12) }
+        guard kept.count >= 16, Double(kept.count) / Double(pixels.count) >= 0.6 else {
+            return nil
+        }
+        return kept
+    }
+
+    /// Each pixel back-projected through the camera into a point in metres.
+    private static func points(_ pixels: [DepthPixel], camera: DepthCameraIntrinsics) -> [SIMD3<Double>] {
+        pixels.map { pixel in
+            let x = (pixel.x - camera.principalPointX) / camera.focalLengthX * pixel.meters
+            let y = (pixel.y - camera.principalPointY) / camera.focalLengthY * pixel.meters
+            return SIMD3(x, y, pixel.meters)
+        }
+    }
+
+    /// The least-squares plane z = a·x + b·y + c through `points`, or nil when the points don't
+    /// spread enough across x and y to fix its slope.
+    private static func fitPlane(_ points: [SIMD3<Double>]) -> PlaneFit? {
+        let mean = points.reduce(SIMD3<Double>.zero, +) / Double(points.count)
+        var sumXX = 0.0, sumXY = 0.0, sumYY = 0.0, sumXZ = 0.0, sumYZ = 0.0
+        for point in points {
+            let offset = point - mean
+            sumXX += offset.x * offset.x
+            sumXY += offset.x * offset.y
+            sumYY += offset.y * offset.y
+            sumXZ += offset.x * offset.z
+            sumYZ += offset.y * offset.z
+        }
+        let determinant = sumXX * sumYY - sumXY * sumXY
+        guard determinant.isFinite, determinant > 1e-12 else {
+            return nil
+        }
+        let a = (sumXZ * sumYY - sumYZ * sumXY) / determinant
+        let b = (sumYZ * sumXX - sumXZ * sumXY) / determinant
+        let distance = mean.z - a * mean.x - b * mean.y // Intersection with the camera's optical axis.
+        let normalLength = sqrt(1 + a * a + b * b)
+        let tilt = atan(hypot(a, b)) * 180 / .pi
+        let residual = sqrt(points.reduce(0) { sum, point in
+            sum + pow((point.z - a * point.x - b * point.y - distance) / normalLength, 2)
+        } / Double(points.count))
+        return PlaneFit(distance: distance, tilt: tilt, residual: residual)
     }
 }
