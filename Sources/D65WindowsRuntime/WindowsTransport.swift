@@ -18,10 +18,8 @@ public final class WinsockListener: ProbeListener {
     }
 
     public func start(
-        // swiftlint:disable:next unneeded_escaping - the ProbeListener requirement declares it escaping
-        onReady: @escaping () -> Void,
-        // swiftlint:disable:next unneeded_escaping - the ProbeListener requirement declares it escaping
-        onFailure: @escaping (String) -> Void,
+        onReady: () -> Void,
+        onFailure: (String) -> Void,
         onConnection: @escaping (any ProbeConnection) -> Void,
     ) {
         var data = WSADATA()
