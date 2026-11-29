@@ -12,6 +12,17 @@ struct SelfTest {
     }
 
     private mutating func run() -> Bool {
+        checkColourDifference()
+        checkWhitePointSolver()
+        checkGains()
+        checkQualityGate()
+        checkLinkFraming()
+
+        print(failures == 0 ? "\nall checks passed" : "\n\(failures) check(s) failed")
+        return failures == 0
+    }
+
+    private mutating func checkColourDifference() {
         check("CIEDE2000 matches Sharma reference pairs") {
             struct Pair {
                 let lhs: Lab
@@ -33,7 +44,9 @@ struct SelfTest {
             let lab = Lab(xyz: Chromaticity.d65.xyz())
             return abs(lab.a) < 1e-9 && abs(lab.b) < 1e-9 && abs(lab.l - 100) < 1e-9
         }
+    }
 
+    private mutating func checkWhitePointSolver() {
         check("identity gains for a display already at D65") {
             let gains = WhitePointSolver.gains(measuredWhite: Chromaticity.d65.xyz())
             return gains.isIdentity
@@ -55,7 +68,9 @@ struct SelfTest {
             return gains.r <= 1 && gains.g <= 1 && gains.b <= 1
                 && max(gains.r, gains.g, gains.b) > 0.999
         }
+    }
 
+    private mutating func checkGains() {
         check("blend moves halfway toward identity") {
             let gains = RGBGains(r: 0.8, g: 0.9, b: 1).blended(alpha: 0.5)
             return abs(gains.r - 0.9) < 1e-12 && abs(gains.g - 0.95) < 1e-12
@@ -65,14 +80,18 @@ struct SelfTest {
             let matrix = RGBGains(r: 0.5, g: 0.75, b: 1).diagonalMatrix
             return matrix.count == 16 && matrix[0] == 0.5 && matrix[5] == 0.75 && matrix[15] == 1
         }
+    }
 
+    private mutating func checkQualityGate() {
         check("quality gate accepts an improvement and rejects a regression") {
             let gate = QualityGate()
             return gate.verdict(preDeltaE: 15, postDeltaE: 2) == .improved
                 && gate.verdict(preDeltaE: 1.2, postDeltaE: 1.0) == .confirmed
                 && gate.verdict(preDeltaE: 15, postDeltaE: 2, luminanceScale: 0.7) == .rejected
         }
+    }
 
+    private mutating func checkLinkFraming() {
         check("link framing round-trips and drains partial buffers") {
             let sample = MeasurementSample(
                 xyz: XYZ(x: 0.9505, y: 1, z: 1.089),
@@ -93,9 +112,6 @@ struct SelfTest {
             let drained = try MessageFraming.drain(&buffer)
             return drained == messages && buffer.isEmpty
         }
-
-        print(failures == 0 ? "\nall checks passed" : "\n\(failures) check(s) failed")
-        return failures == 0
     }
 
     private mutating func check(_ name: String, _ body: () throws -> Bool) {
