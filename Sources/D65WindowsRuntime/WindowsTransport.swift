@@ -17,20 +17,60 @@ public final class WinsockListener: ProbeListener {
         self.port = port
     }
 
+    /// The accept loop, on its own thread: hands each client to the main actor until the listening
+    /// socket is closed.
+    nonisolated private static func acceptConnections(
+        on listener: SOCKET,
+        onConnection: @escaping (any ProbeConnection) -> Void,
+    ) {
+        while true {
+            let client = accept(listener, nil, nil)
+            guard client != ~SOCKET(0) else {
+                return
+            } // the listening socket was closed
+            onMain { onConnection(WinsockConnection(socket: client)) }
+        }
+    }
+
     public func start(
         onReady: () -> Void,
         onFailure: (String) -> Void,
         onConnection: @escaping (any ProbeConnection) -> Void,
     ) {
+        guard let listener = openListeningSocket(onFailure: onFailure) else {
+            return
+        }
+        socket = listener
+        advertisement = ServiceAdvertisement(port: port)
+        if advertisement == nil {
+            print("note: could not advertise _d65._tcp over DNS-SD (needs Windows 10 1809 or later)")
+        }
+        Thread.detachNewThread {
+            Self.acceptConnections(on: listener, onConnection: onConnection)
+        }
+        onReady()
+    }
+
+    public func cancel() {
+        advertisement = nil
+        if socket != ~SOCKET(0) {
+            closesocket(socket)
+            socket = ~SOCKET(0)
+        }
+    }
+
+    /// Starts Winsock and opens a dual-stack TCP socket listening on the probe port. On failure it
+    /// reports why through `onFailure` and returns nil.
+    private func openListeningSocket(onFailure: (String) -> Void) -> SOCKET? {
         var data = WSADATA()
         guard WSAStartup(0x0202, &data) == 0 else {
             onFailure("Winsock could not start")
-            return
+            return nil
         }
         let listener = WinSDK.socket(AF_INET6, Int32(SOCK_STREAM), Int32(IPPROTO_TCP.rawValue))
         guard listener != ~SOCKET(0) else {
             onFailure("D65 can’t open a socket: error \(WSAGetLastError())")
-            return
+            return nil
         }
         var off: Int32 = 0
         _ = withUnsafeBytes(of: &off) { option in
@@ -60,31 +100,9 @@ public final class WinsockListener: ProbeListener {
             onFailure(error == WSAEADDRINUSE
                 ? "Port \(port) is in use, possibly by another d65 serve. Quit it and try again."
                 : "D65 can’t listen on the local network: error \(error)")
-            return
+            return nil
         }
-        socket = listener
-        advertisement = ServiceAdvertisement(port: port)
-        if advertisement == nil {
-            print("note: could not advertise _d65._tcp over DNS-SD (needs Windows 10 1809 or later)")
-        }
-        Thread.detachNewThread {
-            while true {
-                let client = accept(listener, nil, nil)
-                guard client != ~SOCKET(0) else {
-                    return
-                } // the listening socket was closed
-                onMain { onConnection(WinsockConnection(socket: client)) }
-            }
-        }
-        onReady()
-    }
-
-    public func cancel() {
-        advertisement = nil
-        if socket != ~SOCKET(0) {
-            closesocket(socket)
-            socket = ~SOCKET(0)
-        }
+        return listener
     }
 }
 

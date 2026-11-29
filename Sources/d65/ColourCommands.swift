@@ -5,7 +5,7 @@ import D65Host
 import D65Link
 import Foundation
 
-/// gains, cct, target and verify: colour maths only, the same on every platform.
+/// gains, observers, error, cct, target and verify: colour maths only, the same on every platform.
 extension D65CLI {
     static func runGains(_ arguments: [String]) {
         guard let values = parseDoubles(arguments, expected: 3) else {
@@ -89,6 +89,39 @@ extension D65CLI {
             for row in 0 ..< 3 {
                 print(String(format: "  % .6f  % .6f  % .6f", matrix[row, 0], matrix[row, 1], matrix[row, 2]))
             }
+        }
+    }
+
+    static func runObservers() {
+        for observer in Observer.allCases {
+            guard let target = observer.d65 else {
+                fail("CIE data unavailable for \(observer.rawValue)")
+            }
+            let xyz = target.xyz()
+            print(String(
+                format: "%@  x=%.12f y=%.12f  XYZ(Y=1)=%.12f 1 %.12f",
+                observer.rawValue,
+                target.x,
+                target.y,
+                xyz.x,
+                xyz.z,
+            ))
+        }
+    }
+
+    static func runWhiteError(_ arguments: [String]) {
+        guard let values = parseDoubles(arguments, expected: 2) else {
+            fail("error expects two numbers: x y")
+        }
+        let observer = selectedObserver(arguments)
+        guard let target = observer.d65 else {
+            fail("CIE data unavailable for \(observer.rawValue)")
+        }
+        let white = Chromaticity(x: values[0], y: values[1]).xyz()
+        print("observer \(observer.rawValue)")
+        for metric in WhiteErrorMetric.allCases {
+            let label = metric.label.padding(toLength: 14, withPad: " ", startingAt: 0)
+            print(label + String(format: "%7.3f   ", metric.whiteError(white, target: target)) + metric.definition)
         }
     }
 
