@@ -95,7 +95,7 @@ extension D65CLI {
             let displayID = options["display-id"].map { UInt32($0) }
                 ?? DisplayDirectory.preferred(in: DisplayDirectory.online())?.id ?? CGMainDisplayID()
             #else
-            let server = CalibrationService.windows(port: port, recordDirectory: directory, softwareRevision: revision)
+            let server = CalibrationService.windows(recordDirectory: directory, softwareRevision: revision, port: port)
             guard
                 let displayID = options["display-id"].map({ UInt32($0) })
                 ?? WindowsDisplayDirectory.preferred(in: WindowsDisplayDirectory.online())?.id
@@ -109,7 +109,8 @@ extension D65CLI {
                 switch event {
                 case .listening:
                     print(
-                        "advertising _d65._tcp; target display \(displayID); waiting for a protocol-v\(Link.protocolVersion) probe",
+                        "advertising _d65._tcp; target display \(displayID); "
+                            + "waiting for a protocol-v\(Link.protocolVersion) probe",
                     )
 
                 case let .listenerFailed(text), let .probeRejected(text), let .runFailed(text):

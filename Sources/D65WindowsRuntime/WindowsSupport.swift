@@ -37,7 +37,12 @@ public extension String {
     /// Calls `body` with a temporary NUL-terminated UTF-16 pointer.
     func withWide<R>(_ body: (UnsafePointer<UInt16>) -> R) -> R {
         let buffer = wide(self)
-        return buffer.withUnsafeBufferPointer { body($0.baseAddress!) }
+        return buffer.withUnsafeBufferPointer { units in
+            guard let address = units.baseAddress else {
+                preconditionFailure("a NUL-terminated buffer is never empty")
+            }
+            return body(address)
+        }
     }
 }
 #endif

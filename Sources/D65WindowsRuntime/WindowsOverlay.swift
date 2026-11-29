@@ -9,6 +9,13 @@ import WinSDK
 /// holds the display awake while it is up.
 @MainActor
 public final class WindowsOverlay: HostOverlay {
+    /// A patch colour, each channel from 0 to 1.
+    private struct Colour {
+        let r: Double
+        let g: Double
+        let b: Double
+    }
+
     // MARK: Window
 
     private static var overlays: [UInt: WindowsOverlay] = [:]
@@ -31,7 +38,7 @@ public final class WindowsOverlay: HostOverlay {
     private var window: HWND?
 
     // What the next paint draws.
-    private var fill: (r: Double, g: Double, b: Double) = (0, 0, 0)
+    private var fill = Colour(r: 0, g: 0, b: 0)
     private var luminance = 0.0
     private var outline: (width: Int32, height: Int32)?
     private var hint: String?
@@ -39,10 +46,10 @@ public final class WindowsOverlay: HostOverlay {
     private var fraction: Double?
 
     public init?(displayID: UInt32) {
-        guard let display = WindowsDisplayDirectory.display(id: displayID) else {
+        guard let found = WindowsDisplayDirectory.display(id: displayID) else {
             return nil
         }
-        self.display = display
+        display = found
         self.displayID = displayID
     }
 
@@ -68,18 +75,18 @@ public final class WindowsOverlay: HostOverlay {
         RegisterClassExW(&windowClass)
     }
 
-    public func show(_ patch: CalibrationPatch) async {
+    public func show(_ patch: CalibrationPatch) {
         open()
         outline = nil
         hint = nil
-        fill = (patch.red, patch.green, patch.blue)
+        fill = Colour(r: patch.red, g: patch.green, b: patch.blue)
         luminance = 0.2126 * patch.red + 0.7152 * patch.green + 0.0722 * patch.blue
         repaint()
     }
 
     public func showPlacement(probeModel: String?, hint: String) {
         open()
-        fill = (1, 1, 1)
+        fill = Colour(r: 1, g: 1, b: 1)
         luminance = 1
         let phone = PhoneOutline.millimetres(model: probeModel)
         let perMM = pixelsPerMillimetre()
@@ -161,8 +168,8 @@ public final class WindowsOverlay: HostOverlay {
         switch message {
         case UINT(WM_PAINT):
             var paint = PAINTSTRUCT()
-            if let dc = BeginPaint(window, &paint) {
-                draw(dc, window: window)
+            if let deviceContext = BeginPaint(window, &paint) {
+                draw(deviceContext, window: window)
             }
             EndPaint(window, &paint)
             return 0
@@ -202,11 +209,11 @@ public final class WindowsOverlay: HostOverlay {
         return byte(r) | byte(g) << 8 | byte(b) << 16
     }
 
-    private func draw(_ dc: HDC, window: HWND) {
+    private func draw(_ deviceContext: HDC, window: HWND) {
         var bounds = RECT()
         GetClientRect(window, &bounds)
         let background = CreateSolidBrush(colour(fill.r, fill.g, fill.b))
-        FillRect(dc, &bounds, background)
+        FillRect(deviceContext, &bounds, background)
         DeleteObject(background)
 
         // Guidance ink stays low-contrast: GDI has no alpha, so blend it with the patch by hand.
@@ -216,17 +223,17 @@ public final class WindowsOverlay: HostOverlay {
             fill.g + (mix.0 - fill.g) * mix.1,
             fill.b + (mix.0 - fill.b) * mix.1,
         )
-        SetBkMode(dc, Int32(TRANSPARENT))
-        SetTextColor(dc, ink)
+        SetBkMode(deviceContext, Int32(TRANSPARENT))
+        SetTextColor(deviceContext, ink)
         let midX = (bounds.right - bounds.left) / 2, midY = (bounds.bottom - bounds.top) / 2
 
         if let outline {
             let pen = CreatePen(Int32(PS_SOLID), 2, ink)
-            let oldPen = SelectObject(dc, pen)
-            let oldBrush = SelectObject(dc, GetStockObject(Int32(HOLLOW_BRUSH)))
+            let oldPen = SelectObject(deviceContext, pen)
+            let oldBrush = SelectObject(deviceContext, GetStockObject(Int32(HOLLOW_BRUSH)))
             let left = midX - outline.width / 2, top = midY - outline.height / 2
             let radius = Int32(Double(outline.width) * 0.32)
-            RoundRect(dc, left, top, left + outline.width, top + outline.height, radius, radius)
+            RoundRect(deviceContext, left, top, left + outline.width, top + outline.height, radius, radius)
             // The sensor sits at the top edge, on the screen side.
             let sensor = CreateSolidBrush(ink)
             var mark = RECT(
@@ -238,13 +245,13 @@ public final class WindowsOverlay: HostOverlay {
                     outline.height * 18 / 1_000,
                 ),
             )
-            FillRect(dc, &mark, sensor)
+            FillRect(deviceContext, &mark, sensor)
             DeleteObject(sensor)
-            SelectObject(dc, oldBrush)
-            SelectObject(dc, oldPen)
+            SelectObject(deviceContext, oldBrush)
+            SelectObject(deviceContext, oldPen)
             DeleteObject(pen)
             text(
-                dc,
+                deviceContext,
                 "Top edge here — sensor",
                 in: RECT(left: 0, top: top - 34, right: bounds.right, bottom: top - 8),
                 size: 15,
@@ -255,7 +262,7 @@ public final class WindowsOverlay: HostOverlay {
         if let hint {
             let y = bounds.bottom * 9 / 100
             text(
-                dc,
+                deviceContext,
                 hint,
                 in: RECT(left: 0, top: y - 20, right: bounds.right, bottom: y + 24),
                 size: 24,
@@ -266,7 +273,7 @@ public final class WindowsOverlay: HostOverlay {
         if let footer {
             let bottom = bounds.bottom - 18
             text(
-                dc,
+                deviceContext,
                 footer,
                 in: RECT(left: 24, top: bottom - 30, right: bounds.right - 24, bottom: bottom - 8),
                 size: 14,
@@ -281,18 +288,25 @@ public final class WindowsOverlay: HostOverlay {
                     fill.g + (mix.0 - fill.g) * mix.1 * 0.25,
                     fill.b + (mix.0 - fill.b) * mix.1 * 0.25,
                 ))
-                FillRect(dc, &track, faint)
+                FillRect(deviceContext, &track, faint)
                 DeleteObject(faint)
                 track.right = 24 + Int32(Double(width) * min(1, max(0, fraction)))
                 let solid = CreateSolidBrush(ink)
-                FillRect(dc, &track, solid)
+                FillRect(deviceContext, &track, solid)
                 DeleteObject(solid)
             }
         }
     }
 
-    private func text(_ dc: HDC, _ string: String, in rect: RECT, size: Int32, weight: Int32, centered: Bool) {
-        let font = "Segoe UI".withWide {
+    private func text(
+        _ deviceContext: HDC,
+        _ string: String,
+        in rect: RECT,
+        size: Int32,
+        weight: Int32,
+        centered: Bool,
+    ) {
+        let font = "Segoe UI".withWide { face in
             CreateFontW(
                 -size,
                 0,
@@ -307,16 +321,16 @@ public final class WindowsOverlay: HostOverlay {
                 DWORD(CLIP_DEFAULT_PRECIS),
                 DWORD(CLEARTYPE_QUALITY),
                 DWORD(DEFAULT_PITCH),
-                $0,
+                face,
             )
         }
-        let old = SelectObject(dc, font)
+        let old = SelectObject(deviceContext, font)
         var area = rect
         var characters = wide(string)
         // DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX, plus DT_CENTER when centred.
         let format = UINT(0x20 | 0x4 | 0x800) | (centered ? UINT(0x1) : 0)
-        DrawTextW(dc, &characters, -1, &area, format)
-        SelectObject(dc, old)
+        DrawTextW(deviceContext, &characters, -1, &area, format)
+        SelectObject(deviceContext, old)
         DeleteObject(font)
     }
 

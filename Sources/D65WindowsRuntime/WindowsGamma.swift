@@ -18,7 +18,8 @@ public enum WindowsGammaError: Error, CustomStringConvertible {
 
         case let .writeFailed(name):
             "Windows refused the gamma ramp for \(name). It rejects ramps far from neutral unless " +
-                "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ICM\\GdiIcmGammaRange is 256; HDR mode ignores ramps"
+                "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ICM\\GdiIcmGammaRange is 256; " +
+                "HDR mode ignores ramps"
         }
     }
 }
@@ -35,9 +36,9 @@ public struct WindowsGammaBackend: TransferTableBackend {
 
     public func probe() throws -> DisplayTransferSnapshot {
         var ramp = [UInt16](repeating: 0, count: 768)
-        try withDeviceContext { dc in
-            let ok = ramp.withUnsafeMutableBytes { GetDeviceGammaRamp(dc, $0.baseAddress) }
-            guard ok else {
+        try withDeviceContext { deviceContext in
+            let succeeded = ramp.withUnsafeMutableBytes { GetDeviceGammaRamp(deviceContext, $0.baseAddress) }
+            guard succeeded else {
                 throw WindowsGammaError.readFailed(display.deviceName)
             }
         }
@@ -63,20 +64,20 @@ public struct WindowsGammaBackend: TransferTableBackend {
                 ramp.append(UInt16(max(0, min(65_535, (value * 65_535).rounded()))))
             }
         }
-        try withDeviceContext { dc in
-            let ok = ramp.withUnsafeMutableBytes { SetDeviceGammaRamp(dc, $0.baseAddress) }
-            guard ok else {
+        try withDeviceContext { deviceContext in
+            let succeeded = ramp.withUnsafeMutableBytes { SetDeviceGammaRamp(deviceContext, $0.baseAddress) }
+            guard succeeded else {
                 throw WindowsGammaError.writeFailed(display.deviceName)
             }
         }
     }
 
     private func withDeviceContext(_ body: (HDC) throws -> Void) throws {
-        guard let dc = display.deviceName.withWide({ CreateDCW($0, nil, nil, nil) }) else {
+        guard let deviceContext = display.deviceName.withWide({ CreateDCW($0, nil, nil, nil) }) else {
             throw WindowsGammaError.noDeviceContext(display.deviceName)
         }
-        defer { DeleteDC(dc) }
-        try body(dc)
+        defer { DeleteDC(deviceContext) }
+        try body(deviceContext)
     }
 }
 #endif

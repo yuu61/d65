@@ -57,20 +57,20 @@ public final class WindowsMonitorControl: @unchecked Sendable {
     public init?(display: WindowsDisplay) {
         guard
             let count = Self.count, let getMonitors = Self.getMonitors,
-            let handle = WindowsDisplayDirectory.monitorHandle(deviceName: display.deviceName)
+            let monitorHandle = WindowsDisplayDirectory.monitorHandle(deviceName: display.deviceName)
         else {
             return nil
         }
         var number: DWORD = 0
-        guard count(handle, &number).boolValue, number > 0 else {
+        guard count(monitorHandle, &number).boolValue, number > 0 else {
             return nil
         }
-        var records = [UInt8](repeating: 0, count: Int(number) * Self.recordSize)
-        guard records.withUnsafeMutableBytes({ getMonitors(handle, number, $0.baseAddress).boolValue })
+        var physicalMonitors = [UInt8](repeating: 0, count: Int(number) * Self.recordSize)
+        guard physicalMonitors.withUnsafeMutableBytes({ getMonitors(monitorHandle, number, $0.baseAddress).boolValue })
         else {
             return nil
         }
-        self.records = records
+        records = physicalMonitors
         self.count = Int(number)
     }
 
@@ -78,8 +78,8 @@ public final class WindowsMonitorControl: @unchecked Sendable {
         guard let destroy = Self.destroy else {
             return
         }
-        let count = count
-        _ = records.withUnsafeMutableBytes { destroy(DWORD(count), $0.baseAddress) }
+        let monitorCount = count
+        _ = records.withUnsafeMutableBytes { destroy(DWORD(monitorCount), $0.baseAddress) }
     }
 
     public func read(_ code: UInt8) -> DDCValue? {
