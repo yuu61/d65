@@ -1,5 +1,6 @@
 #if os(Windows)
 import D65Core
+import D65Display
 import Foundation
 import WinSDK
 
@@ -20,6 +21,12 @@ public struct WindowsDisplay: Hashable, Sendable {
     public let left: Int32, top: Int32, right: Int32, bottom: Int32
     public let width: Int, height: Int
     public let refreshRate: Double
+
+    /// The platform-neutral description the agent and the session flow work with.
+    public var info: DisplayInfo {
+        DisplayInfo(id: id, identity: identity, name: name, isBuiltin: isInternal,
+                    width: width, height: height, refreshRate: refreshRate)
+    }
 }
 
 public enum WindowsDisplayDirectory {
@@ -41,9 +48,9 @@ public enum WindowsDisplayDirectory {
         }.sorted { $0.id < $1.id }
     }
 
-    /// The display D65 is for: the first external one, whatever the primary display is.
+    /// The display D65 is for, by the same rule as every platform (`DisplayInfo.preferred`).
     public static func preferred(in displays: [WindowsDisplay]) -> WindowsDisplay? {
-        displays.first { !$0.isInternal } ?? displays.first
+        DisplayInfo.preferred(in: displays.map(\.info)).flatMap { chosen in displays.first { $0.id == chosen.id } }
     }
 
     public static func display(id: UInt32) -> WindowsDisplay? { online().first { $0.id == id } }

@@ -31,11 +31,7 @@ public struct StoredCorrection: Codable, Sendable, Equatable, Identifiable {
         viewerObserver = record.viewerObserver
     }
 
-    public var modeSignature: String { Self.modeSignature(width: width, height: height, refreshRate: refreshRate) }
-
-    public static func modeSignature(width: Int, height: Int, refreshRate: Double) -> String {
-        "\(width)×\(height)@\(Int(refreshRate.rounded()))"
-    }
+    public var modeSignature: String { DisplayInfo.modeSignature(width: width, height: height, refreshRate: refreshRate) }
 
     /// Monitor settings that move chromaticity by more than a typical correction (experiments §12).
     public static let invalidatingSettings = MCCS.guardedSettings.map(\.name)

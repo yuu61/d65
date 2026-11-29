@@ -9,7 +9,7 @@ owns the workflow used by the CLI and Mac app. Platform and transport adapters s
 |---|---|---|
 | D65Core | XYZ/Lab/ΔE, solver, resolved gains, quality gate | Foundation |
 | D65Measurement | samples, tagged measurement windows, validation and statistics | Core |
-| D65Display | transfer-table transactions, mode keys, macOS gamma and DDC transport | Core |
+| D65Display | transfer-table transactions, mode keys, the platform-neutral `DisplayInfo`, macOS gamma and DDC transport | Core |
 | D65Calibration | session lifecycle, correction passes, effect tests, experiment records | Core, Measurement, Display |
 | D65ProbeSupport | pure probe haptic patterns, scene timing and sampling guard | Measurement |
 | D65Link | versioned messages and bounded length-prefixed JSON framing | Core, Measurement |

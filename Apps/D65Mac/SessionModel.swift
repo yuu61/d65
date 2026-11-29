@@ -1,6 +1,7 @@
 import AppKit
 import D65Calibration
 import D65Core
+import D65Display
 import D65MacRuntime
 import SwiftUI
 
