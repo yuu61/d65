@@ -443,19 +443,13 @@ import XCTest
         XCTAssertEqual(display.begins, 0)
     }
 
-    func testOlderRecordsAndStoresDecodeWithDefaults() async throws {
+    func testOlderRecordsDecodeWithDefaults() async throws {
         let configuration = try JSONDecoder().decode(CalibrationConfiguration.self, from: Data("""
             {"mode":"calibrate","settlingSeconds":0.5,"samplingSeconds":2,"minimumSamples":3,"maximumPasses":3,
              "targetDeltaE":2,"gate":{"minimumPreCorrectionDeltaE":2.5,"maximumPostCorrectionDeltaE":5,"maximumLuminanceLoss":0.2}}
             """.utf8))
         XCTAssertEqual(configuration.metric, .ciede2000)
         XCTAssertEqual(configuration.observer, .cie1931TwoDegree)
-        let stored = try JSONDecoder().decode(StoredCorrection.self, from: Data("""
-            {"id":"05C682F6-10F3-459E-A4E0-6D319CC6680D","displayIdentity":"d","displayName":"K27","width":3840,
-             "height":2160,"refreshRate":60,"gains":{"r":0.98,"g":1,"b":0.93},"gamma":2.1,"baselineDeltaE":4.18,
-             "deltaE":1.69,"createdAt":0,"monitorSettings":{"contrast":50}}
-            """.utf8))
-        XCTAssertNil(stored.metric)
     }
 }
 

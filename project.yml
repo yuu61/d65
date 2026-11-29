@@ -24,6 +24,8 @@ targets:
       - package: D65
         product: D65Calibration
       - package: D65
+        product: D65Agent
+      - package: D65
         product: D65MacRuntime
       - package: D65
         product: D65Link
