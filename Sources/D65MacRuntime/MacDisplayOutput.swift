@@ -1,12 +1,8 @@
 #if os(macOS)
 import CoreGraphics
 import D65Core
+import D65Display
 import Foundation
-
-public enum DisplayOutputError: Error, Equatable {
-    case readFailed(Int32)
-    case writeFailed(Int32)
-}
 
 /// Applies per-channel gains to a display by scaling its existing gamma table.
 ///

@@ -138,11 +138,8 @@ import Foundation
             case .noConsensus: return .noConsensus
             case .outOfRange: return .invalidMeasurement
             }
-        case is TransferTransactionError: return .outputFailed
+        case is TransferTransactionError, is DisplayOutputError: return .outputFailed
         default:
-            #if os(macOS)
-            if error is DisplayOutputError { return .outputFailed }
-            #endif
             return .other
         }
     }
