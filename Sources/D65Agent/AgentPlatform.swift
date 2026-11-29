@@ -42,14 +42,16 @@ public enum AgentLogLevel: Sendable {
     case notice
     /// An operation failed.
     case error
+    /// A broken invariant, such as a display left unrestored.
+    case fault
 }
 
 public enum AgentLogCategory: String, Sendable {
-    case lifecycle, display, correction, ddc, store
+    case lifecycle, display, correction, ddc, store, session, network
 }
 
-/// Where the agent's log lines go. Messages hold display names, IDs, states and error codes only,
-/// so a platform may record them in full.
+/// Where the desktop host's log lines go: the agent's and the session flow's. Messages hold display
+/// names, IDs, states and error codes only, so a platform may record them in full.
 public protocol AgentLog: Sendable {
     func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String)
 }

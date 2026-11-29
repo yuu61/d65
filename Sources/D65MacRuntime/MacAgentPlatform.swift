@@ -28,7 +28,7 @@ public struct MacAgentPlatform: AgentPlatform {
     public func setAdjustmentsSuspended(_ suspended: Bool) async { await monitorControl.setSuspended(suspended) }
 }
 
-/// The agent's lines in the unified log, under the same categories the app uses.
+/// The agent's and the session flow's lines in the unified log, under the same categories the app uses.
 public struct UnifiedAgentLog: AgentLog {
     public init() {}
     public func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String) {
@@ -38,14 +38,17 @@ public struct UnifiedAgentLog: AgentLog {
         case .correction: Log.correction
         case .ddc: Log.ddc
         case .store: Log.store
+        case .session: Log.session
+        case .network: Log.network
         }
         let type: OSLogType = switch level {
         case .debug: .debug
         case .info: .info
         case .notice: .default
         case .error: .error
+        case .fault: .fault
         }
-        // The agent's messages hold display names, IDs, states and errors only, all public before too.
+        // These messages hold display names, IDs, states and errors only, all public before too.
         logger.log(level: type, "\(message, privacy: .public)")
     }
 }
