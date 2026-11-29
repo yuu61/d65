@@ -35,7 +35,7 @@ final class ObserverTransformTests: XCTestCase {
         }
         let product = forward.multiplied(by: back)
         for index in 0 ..< 9 {
-            XCTAssertEqual(product.m[index], Matrix3x3.identity.m[index], accuracy: 1e-12)
+            XCTAssertEqual(product.elements[index], Matrix3x3.identity.elements[index], accuracy: 1e-12)
         }
         XCTAssertEqual(
             try ObserverTransform.matrix(from: .cie2015TwoDegree, to: .cie2015TwoDegree, spectra: spectra),

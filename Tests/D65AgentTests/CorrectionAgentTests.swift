@@ -284,7 +284,7 @@ final class CorrectionAgentTests: XCTestCase {
         platform.setReading(.values(["contrast": 65, "preset": 5]), for: k27.id)
         let (agent, _) = try startedAgent()
         await agent.pollMonitorSettings()?.value
-        XCTAssertEqual(agent.rows.first?.stale, .settingChanged(name: "contrast", from: 50, to: 65))
+        XCTAssertEqual(agent.rows.first?.stale, .settingChanged(name: "contrast", calibrated: 50, current: 65))
         XCTAssertEqual(agent.summary, .stale)
         XCTAssertFalse(platform.table(k27.id).isOriginal, "a stale correction is flagged, not removed")
     }

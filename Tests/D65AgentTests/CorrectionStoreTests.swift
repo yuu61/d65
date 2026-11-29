@@ -35,7 +35,7 @@ final class CorrectionStoreTests: XCTestCase {
         )
         XCTAssertEqual(
             stored.check(modeSignature: mode, monitor: .values(["contrast": 65, "preset": nil])),
-            .changed(.settingChanged(name: "contrast", from: 50, to: 65)),
+            .changed(.settingChanged(name: "contrast", calibrated: 50, current: 65)),
             "a change wins over an unreadable value",
         )
         XCTAssertEqual(
@@ -52,7 +52,7 @@ final class CorrectionStoreTests: XCTestCase {
         )
         XCTAssertEqual(
             stored.check(modeSignature: "2560×1440@60", monitor: .unreachable),
-            .changed(.modeChanged(from: mode, to: "2560×1440@60")),
+            .changed(.modeChanged(calibrated: mode, current: "2560×1440@60")),
             "mode needs no DDC",
         )
     }

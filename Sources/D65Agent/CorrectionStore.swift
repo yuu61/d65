@@ -55,7 +55,7 @@ public struct StoredCorrection: Codable, Sendable, Equatable, Identifiable {
     /// A setting that can't be read now is reported as unverified, never as unchanged.
     public func check(modeSignature current: String, monitor: MonitorReading) -> GuardVerdict {
         if current != modeSignature {
-            return .changed(.modeChanged(from: modeSignature, to: current))
+            return .changed(.modeChanged(calibrated: modeSignature, current: current))
         }
         let guarded = guardedSettings
         guard !guarded.isEmpty else {
@@ -76,7 +76,7 @@ public struct StoredCorrection: Codable, Sendable, Equatable, Identifiable {
             }
             switch values[name] {
             case let .some(.some(now)) where now != then:
-                return .changed(.settingChanged(name: name, from: then, to: now))
+                return .changed(.settingChanged(name: name, calibrated: then, current: now))
 
             case .some(.some):
                 continue
@@ -108,16 +108,16 @@ public enum GuardVerdict: Sendable, Equatable {
 }
 
 public enum StaleReason: Sendable, Equatable {
-    case modeChanged(from: String, to: String)
-    case settingChanged(name: String, from: UInt16, to: UInt16)
+    case modeChanged(calibrated: String, current: String)
+    case settingChanged(name: String, calibrated: UInt16, current: UInt16)
 
     public var description: String {
         switch self {
         case let .modeChanged(_, current):
             "measured in another mode (now \(current))"
 
-        case let .settingChanged(name, from, current):
-            "\(name) \(from) → \(current)"
+        case let .settingChanged(name, calibrated, current):
+            "\(name) \(calibrated) → \(current)"
         }
     }
 }

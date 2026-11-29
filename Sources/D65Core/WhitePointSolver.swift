@@ -4,24 +4,24 @@ import Foundation
 public struct Matrix3x3: Equatable, Sendable {
     public static let identity = Self([1, 0, 0, 0, 1, 0, 0, 0, 1])
 
-    public var m: [Double] // 9 elements, row-major
+    public var elements: [Double] // 9 elements, row-major
 
     public var determinant: Double {
-        m[0] * (m[4] * m[8] - m[5] * m[7])
-            - m[1] * (m[3] * m[8] - m[5] * m[6])
-            + m[2] * (m[3] * m[7] - m[4] * m[6])
+        elements[0] * (elements[4] * elements[8] - elements[5] * elements[7])
+            - elements[1] * (elements[3] * elements[8] - elements[5] * elements[6])
+            + elements[2] * (elements[3] * elements[7] - elements[4] * elements[6])
     }
 
     public init(_ elements: [Double]) {
         precondition(elements.count == 9, "Matrix3x3 needs 9 elements")
-        m = elements
+        self.elements = elements
     }
 
     public func multiplied(by v: XYZ) -> XYZ {
         XYZ(
-            x: m[0] * v.x + m[1] * v.y + m[2] * v.z,
-            y: m[3] * v.x + m[4] * v.y + m[5] * v.z,
-            z: m[6] * v.x + m[7] * v.y + m[8] * v.z,
+            x: elements[0] * v.x + elements[1] * v.y + elements[2] * v.z,
+            y: elements[3] * v.x + elements[4] * v.y + elements[5] * v.z,
+            z: elements[6] * v.x + elements[7] * v.y + elements[8] * v.z,
         )
     }
 
@@ -45,22 +45,22 @@ public struct Matrix3x3: Equatable, Sendable {
             return nil
         }
         let inv = [
-            (m[4] * m[8] - m[5] * m[7]) / det,
-            (m[2] * m[7] - m[1] * m[8]) / det,
-            (m[1] * m[5] - m[2] * m[4]) / det,
-            (m[5] * m[6] - m[3] * m[8]) / det,
-            (m[0] * m[8] - m[2] * m[6]) / det,
-            (m[2] * m[3] - m[0] * m[5]) / det,
-            (m[3] * m[7] - m[4] * m[6]) / det,
-            (m[1] * m[6] - m[0] * m[7]) / det,
-            (m[0] * m[4] - m[1] * m[3]) / det,
+            (elements[4] * elements[8] - elements[5] * elements[7]) / det,
+            (elements[2] * elements[7] - elements[1] * elements[8]) / det,
+            (elements[1] * elements[5] - elements[2] * elements[4]) / det,
+            (elements[5] * elements[6] - elements[3] * elements[8]) / det,
+            (elements[0] * elements[8] - elements[2] * elements[6]) / det,
+            (elements[2] * elements[3] - elements[0] * elements[5]) / det,
+            (elements[3] * elements[7] - elements[4] * elements[6]) / det,
+            (elements[1] * elements[6] - elements[0] * elements[7]) / det,
+            (elements[0] * elements[4] - elements[1] * elements[3]) / det,
         ]
         return Self(inv)
     }
 
     public subscript(row: Int, column: Int) -> Double {
-        get { m[row * 3 + column] }
-        set { m[row * 3 + column] = newValue }
+        get { elements[row * 3 + column] }
+        set { elements[row * 3 + column] = newValue }
     }
 }
 

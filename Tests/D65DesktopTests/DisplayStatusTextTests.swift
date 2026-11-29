@@ -31,7 +31,8 @@ final class DisplayStatusTextTests: XCTestCase {
 
     func testStaleAndPausedAndPreviewing() async {
         XCTAssertEqual(
-            status(correction(), verdict: .changed(.settingChanged(name: "contrast", from: 50, to: 65))).statusLine,
+            status(correction(), verdict: .changed(.settingChanged(name: "contrast", calibrated: 50, current: 65)))
+                .statusLine,
             "Stale · contrast 50 → 65",
         )
         XCTAssertEqual(status(correction(), .paused).statusLine, "Correction off · ΔE00 1.7 when on")
