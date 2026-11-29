@@ -80,12 +80,8 @@ extension D65CLI {
             }
 
         case "reset":
-            do {
-                try output.reset()
-                print("restored ColorSync display settings")
-            } catch {
-                fail("reset failed: \(error)")
-            }
+            output.reset()
+            print("restored ColorSync display settings")
 
         default:
             fail("unknown display subcommand: \(subcommand)")
