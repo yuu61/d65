@@ -47,12 +47,23 @@ public enum WindowsHost {
             // QS_ALLINPUT, or the timeout, whichever comes first.
             MsgWaitForMultipleObjects(0, nil, false, wait, DWORD(0x04FF))
             while PeekMessageW(&message, nil, 0, 0, UINT(PM_REMOVE)) {
+                // Tab, Return and Esc in a window with controls, as in a dialog. Only windows that
+                // ask for it: the patch overlay handles Esc and Space itself.
+                if let root = GetAncestor(message.hwnd, UINT(GA_ROOT)),
+                   MainActor.assumeIsolated({ dialogWindows.contains(UInt(bitPattern: root)) }),
+                   IsDialogMessageW(root, &message) {
+                    continue
+                }
                 TranslateMessage(&message)
                 DispatchMessageW(&message)
             }
             RunLoop.main.run(mode: .default, before: Date())
         }
     }
+
+    /// Top-level windows whose keyboard works like a dialog's (see `runMessageLoop`). A window
+    /// that registers here receives Return as `WM_COMMAND` `IDOK` and Esc as `IDCANCEL`.
+    @MainActor public static var dialogWindows: Set<UInt> = []
 
     private static var interruptHandler: (@MainActor () -> Void)?
 
