@@ -16,6 +16,8 @@ import SwiftUI
     typealias HardwareControls = CorrectionAgent.HardwareControls
 
     let core: CorrectionAgent
+    /// Shared with the session flow, which lists displays and reads their settings through it.
+    let platform: MacAgentPlatform
     var rows: [Row] { core.rows }
     var hardwareControls: [String: HardwareControls] { core.hardwareControls }
     var controlsPaused: Bool { core.controlsPaused }
@@ -38,7 +40,9 @@ import SwiftUI
     init(holdsDisplays: Bool = true) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("D65", isDirectory: true)
-        core = CorrectionAgent(platform: MacAgentPlatform(),
+        let platform = MacAgentPlatform()
+        self.platform = platform
+        core = CorrectionAgent(platform: platform,
                                store: CorrectionStore(url: support.appendingPathComponent("Corrections.json")),
                                log: UnifiedAgentLog(), holdsDisplays: holdsDisplays)
         spectraStore = PrimarySpectraStore(url: support.appendingPathComponent("PrimarySpectra.json"))

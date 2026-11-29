@@ -15,9 +15,10 @@ owns the workflow used by the CLI and Mac app. Platform and transport adapters s
 | D65ProbeSupport | pure probe haptic patterns, scene timing and sampling guard | Measurement |
 | D65Link | versioned messages and bounded length-prefixed JSON framing | Core, Measurement |
 | D65Host | the probe service: connection lease, placement, runs, completion messages | Calibration, Link, Measurement |
+| D65Desktop | the session flow a desktop GUI shows (Prepare → Review) and its hand-off with the agent | Agent, Host, Calibration |
 | D65MacRuntime | Network.framework listener, AppKit patch window, selected display, the agent's macOS platform | Host, Agent, Calibration, Link, Display |
 | D65WindowsRuntime | Winsock listener with DNS-SD, Win32 patch window, GDI gamma ramps, dxva2 DDC/CI | Host, Calibration, Link, Display |
-| d65 / D65Mac | command/UI configuration and presentation of results | libraries above |
+| d65 / D65Mac | command/UI configuration and presentation of results; D65Mac wraps the agent and the session flow | libraries above |
 
 The probe reads the ambient-light sensor through a private IOHID monitor client, restricted by
 service matching to the built-in light sensor (`Apps/D65Probe/AmbientLightSensor.swift`); in the

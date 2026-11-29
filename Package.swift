@@ -16,6 +16,7 @@ let package = Package(
         .library(name: "D65Calibration", targets: ["D65Calibration"]),
         .library(name: "D65Agent", targets: ["D65Agent"]),
         .library(name: "D65Host", targets: ["D65Host"]),
+        .library(name: "D65Desktop", targets: ["D65Desktop"]),
         .library(name: "D65MacRuntime", targets: ["D65MacRuntime"]),
         .library(name: "D65WindowsRuntime", targets: ["D65WindowsRuntime"]),
         .executable(name: "d65", targets: ["d65"]),
@@ -38,6 +39,8 @@ let package = Package(
         // patch window and display.
         .target(name: "D65Host", dependencies: ["D65Calibration", "D65Link", "D65Measurement"],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
+        // What a desktop GUI shares beyond the agent: the session flow and its hand-off with the agent.
+        .target(name: "D65Desktop", dependencies: ["D65Agent", "D65Host", "D65Calibration", "D65Core", "D65Display"]),
         .target(name: "D65MacRuntime", dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
@@ -61,6 +64,7 @@ let package = Package(
         .testTarget(name: "D65HostTests", dependencies: ["D65Host"]),
         .testTarget(name: "D65CalibrationTests", dependencies: ["D65Calibration", "D65Link"]),
         .testTarget(name: "D65AgentTests", dependencies: ["D65Agent"]),
+        .testTarget(name: "D65DesktopTests", dependencies: ["D65Desktop"]),
         .testTarget(name: "D65CoreTests", dependencies: ["D65Core"]),
         .testTarget(name: "D65LinkTests", dependencies: ["D65Link", "D65Measurement"]),
     ]
