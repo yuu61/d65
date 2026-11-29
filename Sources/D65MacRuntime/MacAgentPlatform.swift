@@ -10,8 +10,9 @@ public struct UnifiedAgentLog: AgentLog {
         // Nothing to set up: every line goes to one of the shared loggers in `Log`.
     }
 
-    public func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String) {
-        let logger: Logger = switch category {
+    /// The shared logger in `Log` for each of the agent's categories.
+    private static func logger(for category: AgentLogCategory) -> Logger {
+        switch category {
         case .lifecycle:
             Log.lifecycle
 
@@ -33,7 +34,11 @@ public struct UnifiedAgentLog: AgentLog {
         case .network:
             Log.network
         }
-        let type: OSLogType = switch level {
+    }
+
+    /// The unified-log type for each of the agent's levels.
+    private static func logType(for level: AgentLogLevel) -> OSLogType {
+        switch level {
         case .debug:
             .debug
 
@@ -49,6 +54,11 @@ public struct UnifiedAgentLog: AgentLog {
         case .fault:
             .fault
         }
+    }
+
+    public func log(_ level: AgentLogLevel, _ category: AgentLogCategory, _ message: String) {
+        let logger = Self.logger(for: category)
+        let type = Self.logType(for: level)
         // These messages hold display names, IDs, states and errors only, all public before too.
         logger.log(level: type, "\(message, privacy: .public)")
     }

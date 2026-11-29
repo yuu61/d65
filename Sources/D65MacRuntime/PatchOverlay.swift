@@ -40,32 +40,7 @@ final class OverlayView: NSView {
         // Guidance ink stays low-contrast and is only drawn at the edges or around the outline.
         let ink = luminance > 0.5 ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.32)
         if let outline {
-            let rect = NSRect(
-                x: bounds.midX - outline.width / 2,
-                y: bounds.midY - outline.height / 2,
-                width: outline.width,
-                height: outline.height,
-            )
-            let path = NSBezierPath(roundedRect: rect, xRadius: outline.width * 0.16, yRadius: outline.width * 0.16)
-            path.lineWidth = 2
-            path.setLineDash([8, 6], count: 2, phase: 0)
-            ink.setStroke()
-            path.stroke()
-            let sensor = NSRect(
-                x: rect.midX - outline.width * 0.15,
-                y: rect.maxY - outline.height * 0.06,
-                width: outline.width * 0.3,
-                height: max(4, outline.height * 0.018),
-            )
-            ink.setFill()
-            NSBezierPath(roundedRect: sensor, xRadius: 3, yRadius: 3).fill()
-            draw(
-                "Top edge here — sensor",
-                at: NSPoint(x: rect.midX, y: rect.maxY + 14),
-                size: 13,
-                color: ink,
-                centered: true,
-            )
+            drawPhoneOutline(outline, ink: ink)
         }
         if let hint {
             draw(
@@ -78,15 +53,50 @@ final class OverlayView: NSView {
             )
         }
         if let footer {
-            let strip = NSRect(x: 24, y: 18, width: bounds.width - 48, height: 18)
-            draw(footer, at: NSPoint(x: strip.minX, y: strip.minY + 10), size: 12, color: ink, centered: false)
-            if let fraction {
-                let track = NSRect(x: strip.minX, y: strip.minY - 4, width: strip.width, height: 2)
-                ink.withAlphaComponent(0.25).setFill()
-                track.fill()
-                ink.setFill()
-                NSRect(x: track.minX, y: track.minY, width: track.width * min(1, max(0, fraction)), height: 2).fill()
-            }
+            drawFooter(footer, ink: ink)
+        }
+    }
+
+    /// The phone's dashed outline at the centre, its sensor mark and the label above it.
+    private func drawPhoneOutline(_ outline: CGSize, ink: NSColor) {
+        let rect = NSRect(
+            x: bounds.midX - outline.width / 2,
+            y: bounds.midY - outline.height / 2,
+            width: outline.width,
+            height: outline.height,
+        )
+        let path = NSBezierPath(roundedRect: rect, xRadius: outline.width * 0.16, yRadius: outline.width * 0.16)
+        path.lineWidth = 2
+        path.setLineDash([8, 6], count: 2, phase: 0)
+        ink.setStroke()
+        path.stroke()
+        let sensor = NSRect(
+            x: rect.midX - outline.width * 0.15,
+            y: rect.maxY - outline.height * 0.06,
+            width: outline.width * 0.3,
+            height: max(4, outline.height * 0.018),
+        )
+        ink.setFill()
+        NSBezierPath(roundedRect: sensor, xRadius: 3, yRadius: 3).fill()
+        draw(
+            "Top edge here — sensor",
+            at: NSPoint(x: rect.midX, y: rect.maxY + 14),
+            size: 13,
+            color: ink,
+            centered: true,
+        )
+    }
+
+    /// The guidance line in the strip at the bottom edge, with the progress track under it.
+    private func drawFooter(_ footer: String, ink: NSColor) {
+        let strip = NSRect(x: 24, y: 18, width: bounds.width - 48, height: 18)
+        draw(footer, at: NSPoint(x: strip.minX, y: strip.minY + 10), size: 12, color: ink, centered: false)
+        if let fraction {
+            let track = NSRect(x: strip.minX, y: strip.minY - 4, width: strip.width, height: 2)
+            ink.withAlphaComponent(0.25).setFill()
+            track.fill()
+            ink.setFill()
+            NSRect(x: track.minX, y: track.minY, width: track.width * min(1, max(0, fraction)), height: 2).fill()
         }
     }
 
