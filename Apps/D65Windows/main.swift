@@ -5,7 +5,8 @@ import WinSDK
 
 MainActor.assumeIsolated {
     WindowsHost.prepare()
-    guard TrayApp.claimSingleInstance() else { exit(0) }
+    // The showcase holds nothing, so it may run beside the real agent.
+    guard Showcase.step != nil || TrayApp.claimSingleInstance() else { exit(0) }
     TrayApp.shared.start()
 }
 WindowsHost.runMessageLoop { TrayApp.shared.loopWaitMilliseconds }

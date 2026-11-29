@@ -57,13 +57,13 @@ let package = Package(
         .executableTarget(
             name: "D65Windows",
             dependencies: [
-                "D65Agent", "D65Calibration", "D65Desktop", "D65Display",
+                "D65Agent", "D65Calibration", "D65Core", "D65Desktop", "D65Display", "D65Host",
                 .target(name: "D65WindowsRuntime", condition: .when(platforms: [.windows])),
             ],
             path: "Apps/D65Windows",
             exclude: ["D65Windows.manifest"],
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32"].map {
+            linkerSettings: ["User32", "Gdi32", "Shell32", "Advapi32", "Comctl32", "Comdlg32"].map {
                 .linkedLibrary($0, .when(platforms: [.windows]))
             } + [
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup",

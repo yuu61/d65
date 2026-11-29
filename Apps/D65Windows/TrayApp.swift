@@ -1,8 +1,10 @@
 #if os(Windows)
 import D65Agent
 import D65Calibration
+import D65Core
 import D65Desktop
 import D65Display
+import D65Host
 import D65WindowsRuntime
 import Foundation
 import Observation
@@ -18,8 +20,12 @@ import WinSDK
     private let log = FileLog(url: AppPaths.log)
     private let journal = TableJournal(url: AppPaths.journal)
     private lazy var platform = WindowsAgentPlatform(journal: journal)
-    private lazy var agent = CorrectionAgent(platform: platform, store: CorrectionStore(url: AppPaths.corrections), log: log)
+    /// In the showcase it never writes a ramp, as on the Mac.
+    private lazy var agent = CorrectionAgent(platform: platform, store: CorrectionStore(url: AppPaths.corrections), log: log,
+                                             holdsDisplays: Showcase.step == nil)
     private let window = MessageWindow()
+    private lazy var flow: SessionFlow = makeFlow()
+    private var sessionWindow: SessionWindow?
     private var tray: TrayIcon?
     private var taskbarCreated: UINT = 0
     private var powerNotification: HPOWERNOTIFY?
@@ -29,7 +35,8 @@ import WinSDK
     private var stopped = false
 
     /// An idle tray app needn't wake 100 times a second; window messages still wake it at once.
-    var loopWaitMilliseconds: DWORD { 100 }
+    /// A session's network and engine work runs on the main actor too, so it gets 10 ms.
+    var loopWaitMilliseconds: DWORD { sessionWindow == nil ? 100 : 10 }
 
     // MARK: Lifecycle
 
@@ -40,6 +47,7 @@ import WinSDK
     }
 
     func start() {
+        if let step = Showcase.step { return startShowcase(step) }
         guard let handle = window.handle else {
             log.log(.fault, .lifecycle, "couldn’t create the message window; quitting")
             exit(1)
@@ -72,8 +80,52 @@ import WinSDK
     }
 
     private func quit() {
+        sessionWindow?.close()
         stop("quit")
         exit(0)
+    }
+
+    // MARK: Session
+
+    private func makeFlow() -> SessionFlow {
+        let journal = self.journal
+        let flow = SessionFlow(keeper: agent, platform: platform, spectraStore: PrimarySpectraStore(url: AppPaths.spectra),
+                               softwareRevision: SoftwareRevision.current, log: log) {
+            // Its ramps go through the agent's journal, so a crash mid-session is recovered too.
+            CalibrationService.windows(recordDirectory: AppPaths.experiments, softwareRevision: SoftwareRevision.current,
+                                       journal: journal)
+        }
+        // Remembered between sessions, as on the Mac.
+        flow.metric = WhiteErrorMetric(rawValue: UserDefaults.standard.string(forKey: "metric") ?? "") ?? .ciede2000
+        flow.viewer = Observer(rawValue: UserDefaults.standard.string(forKey: "viewer") ?? "") ?? .cie1931TwoDegree
+        flow.onCue = { [unowned self] cue in
+            switch cue {
+            case .bringToFront: sessionWindow?.bringToFront()
+            case .announce(let text): log.log(.debug, .session, "announce: \(text)")
+            case .placementStarted(let displayID): sessionWindow?.moveAway(from: displayID)
+            }
+        }
+        return flow
+    }
+
+    /// The session window alone, in one step with sample state; the agent never starts.
+    private func startShowcase(_ step: SessionFlow.Step) {
+        flow.reloadDisplays()
+        Showcase.fill(flow, step: step)
+        let session = SessionWindow(flow: flow)
+        session.onClosed = { exit(0) }
+        sessionWindow = session
+        session.show()
+    }
+
+    private func openSession() {
+        if let sessionWindow { sessionWindow.bringToFront(); return }
+        flow.reloadDisplays()
+        let session = SessionWindow(flow: flow)
+        session.onClosed = { [unowned self] in sessionWindow = nil }
+        session.onResetColours = { [unowned self] in agent.resetDisplayColours() }
+        sessionWindow = session
+        session.show()
     }
 
     // MARK: Window messages
@@ -187,7 +239,7 @@ import WinSDK
 
     /// Menu command identifiers: fixed ones below 100, then ten per display row.
     private enum Command {
-        case toggle(Int), remove(Int), resetColours, openFolder, startAtSignIn, quit, unknown
+        case toggle(Int), remove(Int), calibrate, resetColours, openFolder, startAtSignIn, quit, unknown
 
         static let perRow: UINT = 10
         init(rawValue: UINT) {
@@ -196,6 +248,7 @@ import WinSDK
             case 2: self = .openFolder
             case 3: self = .startAtSignIn
             case 4: self = .quit
+            case 5: self = .calibrate
             case 100...:
                 let row = Int((rawValue - 100) / Self.perRow)
                 switch (rawValue - 100) % Self.perRow {
@@ -213,6 +266,7 @@ import WinSDK
             case .openFolder: 2
             case .startAtSignIn: 3
             case .quit: 4
+            case .calibrate: 5
             case .toggle(let row): 100 + UINT(row) * Self.perRow
             case .remove(let row): 101 + UINT(row) * Self.perRow
             case .unknown: 0
@@ -243,6 +297,8 @@ import WinSDK
         }
         if menuRows.isEmpty { add(menu, "No displays", enabled: false) }
         AppendMenuW(menu, UINT(MF_SEPARATOR), 0, nil)
+        add(menu, "Calibrate Display…", command: .calibrate)
+        SetMenuDefaultItem(menu, Command.calibrate.rawValue, 0)
         if menuRows.contains(where: { $0.error != nil }) {
             add(menu, "Reset Display Colours", command: .resetColours)
         }
@@ -294,6 +350,8 @@ import WinSDK
                 "D65".withWide { title in MessageBoxW(window.handle, text, title, UINT(MB_ICONQUESTION | MB_OKCANCEL)) }
             }
             if answer == IDOK { agent.removeCorrection(for: row.id) }
+        case .calibrate:
+            openSession()
         case .resetColours:
             agent.resetDisplayColours()
         case .openFolder:
@@ -314,7 +372,7 @@ import WinSDK
 
     // MARK: Helpers
 
-    static var executablePath: String {
+    nonisolated static var executablePath: String {
         var buffer = [UInt16](repeating: 0, count: 32_768)
         let length = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
         return String(decoding: buffer.prefix(Int(length)), as: UTF16.self)

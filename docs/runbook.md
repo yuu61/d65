@@ -108,9 +108,9 @@ swift build
 
 `D65Windows.exe` is the tray agent, the counterpart of the Mac's menu-bar agent. It holds each
 display's kept correction, reapplies it after a display change or when the monitors come back on,
-and restores the displays on Quit, sign-out and shutdown. The session window that calibrates and
-keeps a correction comes next; until then the app holds what `%LOCALAPPDATA%\D65\Corrections.json`
-already contains (the same format as the Mac app's).
+and restores the displays on Quit, sign-out and shutdown. *Calibrate Display…* in its tray menu
+opens the session window: the Mac's five steps (Prepare, Connect, Place, Measure, Review) on the
+same shared flow, with Keep storing the result for the agent to hold.
 
 ```powershell
 swift build --product D65Windows
@@ -123,7 +123,11 @@ swift build --product D65Windows
 - **A killed or crashed app** leaves its ramp on the display. The next start puts the original back
   before holding anything (`TableJournal.json` records what it wrote), so the correction is not
   applied twice. A ramp something else wrote since is left alone.
+- **Firewall.** The first Continue in the session window starts listening for the probe, and
+  Windows Defender Firewall asks about `D65Windows.exe`; allow it on private networks.
 - **Start at Sign-in** in the tray menu adds the app to the per-user Run key.
+- **Screenshots.** `D65Windows.exe --showcase <prepare|connect|place|measure|review>` opens the
+  session window in one step with sample state. It holds nothing, writes no ramp and doesn't listen.
 - Only one copy runs per sign-in session; a second one exits at once.
 
 ## Optional pre-contact depth aid

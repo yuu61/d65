@@ -245,6 +245,19 @@ private struct ListenerUnavailable: Error {}
         XCTAssertNil(flow.probe)
     }
 
+    func testPlacementAndMeasureWording() async {
+        let flow = makeFlow()
+        flow.showcase(step: .place, placement: PlacementReading(state: .settling, luminance: 141.9, steadyFraction: 0.6))
+        XCTAssertEqual(flow.placementText, "Steady for 0.9 of 1.5 s")
+        flow.showcase(step: .measure, patchIndex: 4)
+        XCTAssertEqual(flow.measureTitle, "Measuring · 5 of \(flow.patchCount) · \(CalibrationPatch.sequence[4].name)")
+        XCTAssertTrue(flow.measureFootnote.hasPrefix("About "))
+        flow.showcase(step: .review, record: record(.converged))
+        XCTAssertEqual(flow.reviewDetail?.hasPrefix("Now showing on HAN K27. "), true, "a result that can be kept is on the display")
+        flow.showcase(step: .review, record: record(.rejected, gains: .identity))
+        XCTAssertEqual(flow.reviewDetail?.hasPrefix("Now showing"), false)
+    }
+
     func testViewerOtherThanTheProbesObserverNeedsSpectra() async {
         let flow = makeFlow()
         XCTAssertNotNil(flow.whiteTarget)

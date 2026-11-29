@@ -1,5 +1,6 @@
 import D65Calibration
 import D65Core
+import D65Desktop
 import D65Display
 import D65MacRuntime
 import SwiftUI
@@ -101,15 +102,7 @@ private struct PrepareStep: View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
             GridRow {
                 Text("Monitor controls").foregroundStyle(.secondary)
-                Text(model.monitorSettings.isEmpty
-                     ? "Not readable over DDC — D65 can’t warn if contrast changes later"
-                     : MCCS.guardedSettings.compactMap { setting in
-                         model.monitorSettings[setting.name].map { value in
-                             setting.code == MCCS.colorPreset
-                                 ? "preset \(MCCS.presetName(value) ?? String(value))"
-                                 : "\(MCCS.name(of: setting.code).lowercased()) \(value)"
-                         }
-                     }.joined(separator: ", "))
+                Text(model.flow.monitorSettingsText)
             }
             GridRow { Text("Takes").foregroundStyle(.secondary); Text("About 40 seconds") }
         }
@@ -126,9 +119,7 @@ private struct PrepareStep: View {
             }
             .pickerStyle(.segmented)
             .fixedSize()
-            Text(model.metric == .ciede2000
-                 ? "Scores the white against D65 for the quality gate and the stopping rule. Review shows both metrics."
-                 : "CAM16-UCS, viewed adapted to D65. The gate keeps its thresholds, which were chosen on CIEDE2000; Review shows both metrics.")
+            Text(model.flow.metricExplanation)
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         WhiteTargetSection(model: model)
@@ -188,19 +179,7 @@ private struct PlaceStep: View {
         }
         .accessibilityElement(children: .combine)
     }
-    private var placementText: String {
-        if model.placement.alignment?.blocksColourSampling == true { return "Waiting for depth alignment to finish" }
-        return descriptionForPlacement
-    }
-    private var descriptionForPlacement: String {
-        switch model.placement.state {
-        case .waiting: return "Waiting for the first reading"
-        case .tooDark: return "Too dark — the sensor, at the top edge, must sit inside the outline"
-        case .moving: return "Hold the phone still"
-        case .settling: return String(format: "Steady for %.1f of 1.5 s", model.placement.steadyFraction * 1.5)
-        case .settled: return "Steady — starting"
-        }
-    }
+    private var placementText: String { model.flow.placementText }
 }
 
 private struct MeasureStep: View {
@@ -228,16 +207,10 @@ private struct MeasureStep: View {
             .font(.callout).monospacedDigit()
             .card()
         }
-        Text(model.patchIndex < model.patchCount
-             ? "About \(model.secondsRemaining) s left. Keep the phone still; readings taken while it moves are discarded."
-             : "Applying the correction and measuring white again.")
+        Text(model.flow.measureFootnote)
             .font(.callout).foregroundStyle(.secondary)
     }
-    private var title: String {
-        if let pass = model.verifyingPass { return "Correcting · pass \(pass) of up to 3" }
-        if model.patchIndex >= model.patchCount { return "Correcting" }
-        return "Measuring · \(model.patchIndex + 1) of \(model.patchCount) · \(model.phase)"
-    }
+    private var title: String { model.flow.measureTitle }
 }
 
 private struct ReviewStep: View {
@@ -248,8 +221,7 @@ private struct ReviewStep: View {
     @State private var reveal = 0.0
     var body: some View {
         if let summary = model.summary, let record = model.record {
-            Banner(tone: summary.toneKind, title: summary.title,
-                   detail: summary.canKeep ? "Now showing on \(record.display.name). " + summary.detail : summary.detail)
+            Banner(tone: summary.toneKind, title: summary.title, detail: model.flow.reviewDetail ?? summary.detail)
             if let saveError = model.saveError {
                 Banner(tone: .warning, title: "The session record couldn’t be saved", detail: saveError)
             }
