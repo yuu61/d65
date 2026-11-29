@@ -21,7 +21,7 @@ final class ObserverTransformTests: XCTestCase {
     }
 
     func testMatrixMapsEachPrimaryAndInvertsExactly() throws {
-        let spectra = try gaussian((460, 535, 630), width: 12)
+        let spectra = try gaussian(blue: 460, green: 535, red: 630, width: 12)
         let p1931 = try ObserverTransform.primaryMatrix(spectra, observer: .cie1931TwoDegree)
         let p2015 = try ObserverTransform.primaryMatrix(spectra, observer: .cie2015TwoDegree)
         let forward = try ObserverTransform.matrix(from: .cie1931TwoDegree, to: .cie2015TwoDegree, spectra: spectra)
@@ -34,8 +34,8 @@ final class ObserverTransformTests: XCTestCase {
             XCTAssertEqual(mapped.z, p2015[2, column], accuracy: 1e-9)
         }
         let product = forward.multiplied(by: back)
-        for i in 0 ..< 9 {
-            XCTAssertEqual(product.m[i], Matrix3x3.identity.m[i], accuracy: 1e-12)
+        for index in 0 ..< 9 {
+            XCTAssertEqual(product.m[index], Matrix3x3.identity.m[index], accuracy: 1e-12)
         }
         XCTAssertEqual(
             try ObserverTransform.matrix(from: .cie2015TwoDegree, to: .cie2015TwoDegree, spectra: spectra),
@@ -44,7 +44,7 @@ final class ObserverTransformTests: XCTestCase {
     }
 
     func testNarrowPrimariesNeedACorrectedTargetThatTheViewerSeesAsD65() throws {
-        let spectra = try gaussian((465, 532, 637), width: 2) // laser-like
+        let spectra = try gaussian(blue: 465, green: 532, red: 637, width: 2) // laser-like
         let target = try ObserverTransform.target(
             measuredIn: .cie1931TwoDegree,
             d65For: .cie2015TwoDegree,
@@ -66,7 +66,7 @@ final class ObserverTransformTests: XCTestCase {
     }
 
     func testSameObserverKeepsItsStandardTarget() throws {
-        let spectra = try gaussian((460, 535, 630), width: 12)
+        let spectra = try gaussian(blue: 460, green: 535, red: 630, width: 12)
         XCTAssertEqual(
             try ObserverTransform.target(measuredIn: .cie1931TwoDegree, d65For: .cie1931TwoDegree, spectra: spectra),
             .d65,
@@ -123,14 +123,14 @@ final class ObserverTransformTests: XCTestCase {
         )
     }
 
-    private func gaussian(_ peaks: (Double, Double, Double), width: Double) throws -> PrimarySpectra {
+    private func gaussian(blue: Double, green: Double, red: Double, width: Double) throws -> PrimarySpectra {
         let grid = stride(from: 380.0, through: 780, by: 1).map(\.self)
         let g = { (peak: Double) in grid.map { exp(-0.5 * pow(($0 - peak) / width, 2)) } }
         return try PrimarySpectra(
             wavelengths: grid,
-            red: g(peaks.2),
-            green: g(peaks.1),
-            blue: g(peaks.0),
+            red: g(red),
+            green: g(green),
+            blue: g(blue),
             source: "model",
         )
     }

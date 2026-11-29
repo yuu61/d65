@@ -10,7 +10,10 @@ private final class RecordingConnection: ProbeConnection {
     var sent: [Data] = []
     var cancelled = false
 
-    func start(onData _: @escaping (Data) -> Void, onClose _: @escaping () -> Void) {}
+    func start(onData _: (Data) -> Void, onClose _: () -> Void) {
+        // Nothing arrives and the peer never closes: there is no network behind this connection.
+    }
+
     func send(_ data: Data, completion: (() -> Void)?) {
         sent.append(data)
         completion?()

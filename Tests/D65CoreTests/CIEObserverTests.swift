@@ -57,19 +57,38 @@ final class CIEObserverTests: XCTestCase {
     }
 
     func testD65TargetsMatchIndependentDecimalIntegration() throws {
+        struct ExpectedWhite {
+            let observer: Observer
+            let x: Double
+            let z: Double
+            let chromaX: Double
+            let chromaY: Double
+        }
         // Python Decimal summation of the checked source tables, not rounded published xy values.
-        let expected: [(Observer, Double, Double, Double, Double)] = [
-            (.cie2015TwoDegree, 0.9475535585704792, 1.0754043433613863, 0.3134524493261819, 0.3308018280244443),
-            (.cie2015TenDegree, 0.9472085246870145, 1.0714337379222504, 0.3137862794872099, 0.3312747629577068),
+        let expected = [
+            ExpectedWhite(
+                observer: .cie2015TwoDegree,
+                x: 0.9475535585704792,
+                z: 1.0754043433613863,
+                chromaX: 0.3134524493261819,
+                chromaY: 0.3308018280244443,
+            ),
+            ExpectedWhite(
+                observer: .cie2015TenDegree,
+                x: 0.9472085246870145,
+                z: 1.0714337379222504,
+                chromaX: 0.3137862794872099,
+                chromaY: 0.3312747629577068,
+            ),
         ]
-        for (observer, x, z, chromaX, chromaY) in expected {
-            let target = try XCTUnwrap(observer.d65)
+        for white in expected {
+            let target = try XCTUnwrap(white.observer.d65)
             let xyz = target.xyz()
-            XCTAssertEqual(xyz.x, x, accuracy: 1e-13)
+            XCTAssertEqual(xyz.x, white.x, accuracy: 1e-13)
             XCTAssertEqual(xyz.y, 1)
-            XCTAssertEqual(xyz.z, z, accuracy: 1e-13)
-            XCTAssertEqual(target.x, chromaX, accuracy: 1e-14)
-            XCTAssertEqual(target.y, chromaY, accuracy: 1e-14)
+            XCTAssertEqual(xyz.z, white.z, accuracy: 1e-13)
+            XCTAssertEqual(target.x, white.chromaX, accuracy: 1e-14)
+            XCTAssertEqual(target.y, white.chromaY, accuracy: 1e-14)
         }
         XCTAssertEqual(Observer.cie1931TwoDegree.d65, .d65, "preserve the existing rounded sRGB white")
         XCTAssertNotEqual(Observer.cie2015TwoDegree.d65, Observer.cie2015TenDegree.d65)
