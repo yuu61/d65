@@ -243,12 +243,7 @@ final class LinkClient {
             onEvent?(.placementStarted)
 
         case let .placementEnd(id):
-            if placementID == id {
-                placementID = nil
-            }
-            if request == nil {
-                onEvent?(.placementEnded)
-            }
+            endPlacement(id)
 
         case let .measurementRequest(request):
             dim()
@@ -257,10 +252,7 @@ final class LinkClient {
             onMessage?(request.phase)
 
         case let .measurementEnd(sessionID, patchID):
-            if let current = request, current.sessionID == sessionID, current.patchID == patchID {
-                request = nil
-                onEvent?(.sampleWindowClosed(current))
-            }
+            endSampleWindow(sessionID: sessionID, patchID: patchID)
 
         case let .progress(phase, fraction):
             onEvent?(.measuring(phase: phase, fraction: fraction))
@@ -278,17 +270,41 @@ final class LinkClient {
             onEvent?(.result(verdict: verdict, before: before, after: after))
 
         case let .failure(code, message):
-            onMessage?(message)
-            request = nil
-            restoreBrightness()
-            // A busy or incompatible Mac would refuse again at once; back off before retrying.
-            if code == LinkFailure.busy.rawValue || code == LinkFailure.incompatible.rawValue {
-                refusedUntil = Date().addingTimeInterval(code == LinkFailure.busy.rawValue ? 10 : 3_600)
-            }
-            onEvent?(.failure(code: code, message: message))
+            handleFailure(code: code, message: message)
 
         default:
             break
         }
+    }
+
+    /// The Mac ended placement `id`: it is forgotten if it is the current one, and the UI hears of it
+    /// unless a patch is being measured.
+    private func endPlacement(_ id: UUID) {
+        if placementID == id {
+            placementID = nil
+        }
+        if request == nil {
+            onEvent?(.placementEnded)
+        }
+    }
+
+    /// The Mac ended a patch; only the patch being measured closes the sample window.
+    private func endSampleWindow(sessionID: UUID, patchID: UUID) {
+        if let current = request, current.sessionID == sessionID, current.patchID == patchID {
+            request = nil
+            onEvent?(.sampleWindowClosed(current))
+        }
+    }
+
+    /// The Mac sent a failure code: the patch request is dropped and the screen restored.
+    private func handleFailure(code: Int, message: String) {
+        onMessage?(message)
+        request = nil
+        restoreBrightness()
+        // A busy or incompatible Mac would refuse again at once; back off before retrying.
+        if code == LinkFailure.busy.rawValue || code == LinkFailure.incompatible.rawValue {
+            refusedUntil = Date().addingTimeInterval(code == LinkFailure.busy.rawValue ? 10 : 3_600)
+        }
+        onEvent?(.failure(code: code, message: message))
     }
 }
