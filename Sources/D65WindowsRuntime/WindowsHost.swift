@@ -1,19 +1,27 @@
 #if os(Windows)
+import D65Agent
 import D65Host
 import Foundation
 import WinSDK
 
 extension HostPlatform {
     /// Win32 patch window, GDI gamma ramps, dxva2 DDC/CI.
-    @MainActor public static let windows = HostPlatform(
-        makeOverlay: { id in WindowsOverlay(displayID: id) },
-        makeDisplay: { id in try WindowsSelectedDisplay(displayID: id) })
+    @MainActor public static let windows = windows(journal: nil)
+
+    /// The same, recording every ramp a session writes in `journal` (see `TableJournal`).
+    @MainActor public static func windows(journal: TableJournal?) -> HostPlatform {
+        HostPlatform(
+            makeOverlay: { id in WindowsOverlay(displayID: id) },
+            makeDisplay: { id in try WindowsSelectedDisplay(displayID: id, journal: journal) })
+    }
 }
 
 extension CalibrationService {
-    /// The Windows host: Winsock on `port`, advertised as `_d65._tcp` over DNS-SD.
-    public static func windows(port: UInt16 = 50515, recordDirectory: URL, softwareRevision: String) -> CalibrationService {
-        CalibrationService(listener: WinsockListener(port: port), platform: .windows,
+    /// The Windows host: Winsock on `port`, advertised as `_d65._tcp` over DNS-SD. A GUI that also
+    /// holds corrections passes its agent's `journal`, so both record the same displays.
+    public static func windows(port: UInt16 = 50515, recordDirectory: URL, softwareRevision: String,
+                               journal: TableJournal? = nil) -> CalibrationService {
+        CalibrationService(listener: WinsockListener(port: port), platform: .windows(journal: journal),
                            recordDirectory: recordDirectory, softwareRevision: softwareRevision)
     }
 }

@@ -45,7 +45,7 @@ let package = Package(
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
             name: "D65WindowsRuntime",
-            dependencies: ["D65Host", "D65Calibration", "D65Link", "D65Display"],
+            dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: ["User32", "Gdi32", "Ws2_32", "Dnsapi", "Dxva2", "Shcore"].map {
                 .linkedLibrary($0, .when(platforms: [.windows]))

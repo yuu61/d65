@@ -13,8 +13,11 @@ public struct WindowsDisplay: Hashable, Sendable {
     public let deviceName: String
     /// The monitor's own name from its EDID, e.g. `K27`.
     public let name: String
-    /// Stable for a monitor on a given connection: the target's device path.
+    /// Stable for a monitor on a given connection: the target's device path. When Windows reports
+    /// none, the GDI device name stands in, which can name another monitor after a reconnect.
     public let identity: String
+    /// False when `identity` is only the GDI device name: nothing may be stored under it.
+    public let isIdentityStable: Bool
     public let isInternal: Bool
     public let isPrimary: Bool
     /// Desktop rectangle in physical pixels (the process is per-monitor DPI aware).
@@ -40,6 +43,7 @@ public enum WindowsDisplayDirectory {
             return WindowsDisplay(id: id, deviceName: target.deviceName,
                 name: target.name.isEmpty ? target.deviceName : target.name,
                 identity: target.devicePath.isEmpty ? target.deviceName : target.devicePath,
+                isIdentityStable: !target.devicePath.isEmpty,
                 isInternal: target.isInternal, isPrimary: monitor.isPrimary,
                 left: monitor.rect.left, top: monitor.rect.top, right: monitor.rect.right, bottom: monitor.rect.bottom,
                 width: mode?.width ?? Int(monitor.rect.right - monitor.rect.left),
