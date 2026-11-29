@@ -39,7 +39,7 @@ public struct MCCSCapabilities: Sendable, Equatable {
     public init?(_ raw: String) {
         let text = raw
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0")))
-        var fields: [String: String] = [:]
+        var parsed: [String: String] = [:]
         var body = Substring(text)
         if body.hasPrefix("("), body.hasSuffix(")") {
             body = body.dropFirst().dropLast()
@@ -59,23 +59,23 @@ public struct MCCSCapabilities: Sendable, Equatable {
                 let known = Self.knownKeys.filter({ key.hasSuffix($0) }).max(by: { $0.count < $1.count })
             {
                 let prefix = body[index ..< open].trimmingCharacters(in: .whitespaces).dropLast(known.count)
-                if fields["unlabelled"] == nil, !prefix.isEmpty {
-                    fields["unlabelled"] = String(prefix)
+                if parsed["unlabelled"] == nil, !prefix.isEmpty {
+                    parsed["unlabelled"] = String(prefix)
                 }
                 key = known
             }
-            if !key.isEmpty, fields[key] == nil {
-                fields[key] = String(body[body.index(after: open) ..< close])
+            if !key.isEmpty, parsed[key] == nil {
+                parsed[key] = String(body[body.index(after: open) ..< close])
             }
             index = body.index(after: close)
         }
-        guard let vcpField = fields["vcp"] else {
+        guard let vcpField = parsed["vcp"] else {
             return nil
         }
         self.raw = raw
-        self.fields = fields
+        fields = parsed
         vcp = Self.parseVCP(vcpField)
-        commands = Self.hexValues(fields["cmds"] ?? "").map { UInt8(truncatingIfNeeded: $0) }
+        commands = Self.hexValues(parsed["cmds"] ?? "").map { UInt8(truncatingIfNeeded: $0) }
     }
 
     private static func matchingParenthesis(in text: Substring, from open: Substring.Index) -> Substring.Index? {
@@ -99,33 +99,33 @@ public struct MCCSCapabilities: Sendable, Equatable {
     private static func parseVCP(_ text: String) -> [UInt8: [UInt16]] {
         var result: [UInt8: [UInt16]] = [:]
         let characters = Array(text)
-        var i = 0
-        while i < characters.count {
-            guard characters[i].isHexDigit else {
-                i += 1
+        var position = 0
+        while position < characters.count {
+            guard characters[position].isHexDigit else {
+                position += 1
                 continue
             }
             var run = ""
-            while i < characters.count, characters[i].isHexDigit {
-                run.append(characters[i])
-                i += 1
+            while position < characters.count, characters[position].isHexDigit {
+                run.append(characters[position])
+                position += 1
             }
-            var j = i
-            while j < characters.count, characters[j] == " " {
-                j += 1
+            var afterSpaces = position
+            while afterSpaces < characters.count, characters[afterSpaces] == " " {
+                afterSpaces += 1
             }
             var codes = pairs(run)
-            if j < characters.count, characters[j] == "(", let last = codes.popLast() {
+            if afterSpaces < characters.count, characters[afterSpaces] == "(", let last = codes.popLast() {
                 // Values belong to the last code of a run-together token.
                 for code in codes {
                     result[code] = result[code] ?? []
                 }
                 let substring = Substring(text)
-                let open = substring.index(substring.startIndex, offsetBy: j)
+                let open = substring.index(substring.startIndex, offsetBy: afterSpaces)
                 let close = matchingParenthesis(in: substring, from: open) ?? substring.endIndex
                 let inner = substring[substring.index(after: open) ..< close]
                 result[last] = hexValues(String(inner))
-                i = substring.distance(from: substring.startIndex, to: close) + 1
+                position = substring.distance(from: substring.startIndex, to: close) + 1
                 codes = []
             }
             for code in codes {
@@ -146,7 +146,7 @@ public struct MCCSCapabilities: Sendable, Equatable {
 
     /// Hex values separated by spaces; nested parentheses are flattened, run-together pairs split.
     private static func hexValues(_ text: String) -> [UInt16] {
-        text.split(whereSeparator: { !$0.isHexDigit }).flatMap { token -> [UInt16] in
+        text.split { !$0.isHexDigit }.flatMap { token -> [UInt16] in
             token.count <= 2 ? [UInt16(token, radix: 16)].compactMap(\.self) : pairs(String(token)).map(UInt16.init)
         }
     }
@@ -166,14 +166,22 @@ public struct MCCSCapabilities: Sendable, Equatable {
 /// Names follow MCCS 2.2a. A monitor may implement a code differently or not at all; the
 /// capabilities string and a sensor measurement decide what a code does on a given panel.
 public enum MCCS {
+    /// `0x10` Luminance: the continuous control a monitor's menu calls brightness.
     public static let luminance: UInt8 = 0x10
+    /// `0x12` Contrast.
     public static let contrast: UInt8 = 0x12
+    /// `0x14` Select Colour Preset; `presetName(_:)` names its values.
     public static let colorPreset: UInt8 = 0x14
+    /// `0x52` Active Control: reads the code of a control whose value has changed on the monitor.
     public static let activeControl: UInt8 = 0x52
+    /// `0x60` Input Source.
     public static let inputSource: UInt8 = 0x60
+    /// `0xDC` Display Mode: the monitor's picture mode.
     public static let displayMode: UInt8 = 0xDC
+    /// `0xDF` VCP Version: the MCCS version the monitor implements.
     public static let vcpVersion: UInt8 = 0xDF
 
+    /// Names of standard controls, by VCP code. Not every MCCS code is listed; `name(of:)` answers for the rest.
     public static let names: [UInt8: String] = [
         0x02: "New Control Value", 0x04: "Restore Factory Defaults", 0x05: "Restore Factory Luminance/Contrast",
         0x06: "Restore Factory Geometry", 0x08: "Restore Factory Colour", 0x0B: "Colour Temperature Increment",
@@ -203,6 +211,7 @@ public enum MCCS {
         ("contrast", contrast), ("preset", colorPreset), ("displayMode", displayMode),
     ]
 
+    /// The name to show for `code`: its entry in `names`, or `Manufacturer or unknown 0x…` with the code.
     public static func name(of code: UInt8) -> String {
         names[code] ?? String(format: "Manufacturer or unknown 0x%02X", code)
     }

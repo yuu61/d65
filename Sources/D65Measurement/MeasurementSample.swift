@@ -52,28 +52,28 @@ public struct MeasurementNormalizer: Sendable {
         }
 
         let kept = usable.filter { sample in
-            guard let c = sample.chromaticity else {
+            guard let chromaticity = sample.chromaticity else {
                 return false
             }
-            let dx = c.x - medianChromaticity.x
-            let dy = c.y - medianChromaticity.y
+            let dx = chromaticity.x - medianChromaticity.x
+            let dy = chromaticity.y - medianChromaticity.y
             return (dx * dx + dy * dy).squareRoot() <= maximumChromaticityDeviation
         }
         guard kept.count >= minimumCount else {
             throw MeasurementError.noConsensus
         }
 
-        let n = Double(kept.count)
+        let keptCount = Double(kept.count)
         let sum = kept.reduce(into: XYZ.zero) { partial, sample in
             partial.x += sample.xyz.x
             partial.y += sample.xyz.y
             partial.z += sample.xyz.z
         }
-        let mean = XYZ(x: sum.x / n, y: sum.y / n, z: sum.z / n)
+        let mean = XYZ(x: sum.x / keptCount, y: sum.y / keptCount, z: sum.z / keptCount)
 
         return MeasurementSample(
             xyz: mean,
-            lux: kept.map(\.lux).reduce(0, +) / n,
+            lux: kept.map(\.lux).reduce(0, +) / keptCount,
             channels: averageChannels(kept),
             reportedCCT: nil,
             capturedAt: kept.map(\.capturedAt).max() ?? Date(),

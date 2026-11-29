@@ -166,6 +166,7 @@ public final class DDCDisplay: @unchecked Sendable {
         guard !bytes.isEmpty else {
             return nil
         }
+        // swiftlint:disable:next optional_data_string_conversion - a monitor's bytes; lossy decoding is intended
         return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
 

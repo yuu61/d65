@@ -25,7 +25,7 @@ public enum MonitorAdjustment: UInt8, CaseIterable, Sendable {
     }
 
     public func read(from display: DDCDisplay) -> DDCValue? {
-        read(using: { display.read($0) })
+        read { display.read($0) }
     }
 
     /// A bus acknowledgement alone doesn't establish that the monitor accepted the setting.

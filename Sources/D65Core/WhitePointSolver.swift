@@ -12,14 +12,9 @@ public struct Matrix3x3: Equatable, Sendable {
             + m[2] * (m[3] * m[7] - m[4] * m[6])
     }
 
-    public init(_ m: [Double]) {
-        precondition(m.count == 9, "Matrix3x3 needs 9 elements")
-        self.m = m
-    }
-
-    public subscript(row: Int, column: Int) -> Double {
-        get { m[row * 3 + column] }
-        set { m[row * 3 + column] = newValue }
+    public init(_ elements: [Double]) {
+        precondition(elements.count == 9, "Matrix3x3 needs 9 elements")
+        m = elements
     }
 
     public func multiplied(by v: XYZ) -> XYZ {
@@ -35,8 +30,8 @@ public struct Matrix3x3: Equatable, Sendable {
         for row in 0 ..< 3 {
             for column in 0 ..< 3 {
                 var sum = 0.0
-                for k in 0 ..< 3 {
-                    sum += self[row, k] * other[k, column]
+                for inner in 0 ..< 3 {
+                    sum += self[row, inner] * other[inner, column]
                 }
                 result[row * 3 + column] = sum
             }
@@ -61,6 +56,11 @@ public struct Matrix3x3: Equatable, Sendable {
             (m[0] * m[4] - m[1] * m[3]) / det,
         ]
         return Self(inv)
+    }
+
+    public subscript(row: Int, column: Int) -> Double {
+        get { m[row * 3 + column] }
+        set { m[row * 3 + column] = newValue }
     }
 }
 
@@ -94,22 +94,21 @@ public struct DisplayPrimaries: Sendable {
 
     /// Linear RGB → XYZ.
     public func rgbToXYZ() -> Matrix3x3 {
-        let p = Matrix3x3([
+        let unscaled = Matrix3x3([
             red.x / red.y, green.x / green.y, blue.x / blue.y,
             1, 1, 1,
             (1 - red.x - red.y) / red.y, (1 - green.x - green.y) / green.y, (1 - blue.x - blue.y) / blue.y,
         ])
-        guard let inverse = p.inverted() else {
+        guard let inverse = unscaled.inverted() else {
             return .identity
         }
-        let w = white.xyz()
-        let s = inverse.multiplied(by: w)
+        let weights = inverse.multiplied(by: white.xyz())
         let scale = Matrix3x3([
-            s.x, 0, 0,
-            0, s.y, 0,
-            0, 0, s.z,
+            weights.x, 0, 0,
+            0, weights.y, 0,
+            0, 0, weights.z,
         ])
-        return p.multiplied(by: scale)
+        return unscaled.multiplied(by: scale)
     }
 
     public func xyzToRGB() -> Matrix3x3 {
@@ -117,6 +116,8 @@ public struct DisplayPrimaries: Sendable {
     }
 }
 
+/// Works out the channel gains that bring a display's measured white onto a target, and what white
+/// a given set of gains should produce.
 public enum WhitePointSolver {
     /// Per-channel gains that move a measured white point onto `target`.
     ///

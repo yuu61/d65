@@ -64,43 +64,43 @@ public struct MeasurementCollector: Sendable {
     public func collect(_ input: [TaggedMeasurement], for request: MeasurementRequest) throws -> PatchMeasurement {
         let start = request.startedAt.addingTimeInterval(request.settlingSeconds)
         let end = start.addingTimeInterval(request.samplingSeconds)
-        let usable = input.filter {
-            let s = $0.sample
-            return $0.sessionID == request.sessionID && $0.patchID == request.patchID
-                && $0.receivedAt >= start && $0.receivedAt <= end
-                && [s.xyz.x, s.xyz.y, s.xyz.z, s.lux].allSatisfy { $0.isFinite && $0 >= 0 }
-                && s.lux <= 20_000
+        let usable = input.filter { tagged in
+            let sample = tagged.sample
+            return tagged.sessionID == request.sessionID && tagged.patchID == request.patchID
+                && tagged.receivedAt >= start && tagged.receivedAt <= end
+                && [sample.xyz.x, sample.xyz.y, sample.xyz.z, sample.lux].allSatisfy { $0.isFinite && $0 >= 0 }
+                && sample.lux <= 20_000
         }
         .map(\.sample)
         guard usable.count >= minimumCount else {
             throw MeasurementError.insufficientSamples(have: usable.count, need: minimumCount)
         }
-        let ys = usable.map(\.xyz.y).sorted()
-        let medianY = ys[ys.count / 2]
+        let luminances = usable.map(\.xyz.y).sorted()
+        let medianY = luminances[luminances.count / 2]
         let tolerance = max(0.5, medianY * 0.35)
         var kept = usable.filter { abs($0.xyz.y - medianY) <= tolerance }
         // For emitted patches also reject chromaticity outliers. Near-black xy is undefined/noisy.
         if medianY > 2 {
-            let xs = kept.compactMap { $0.chromaticity?.x }.sorted()
-            let cs = kept.compactMap { $0.chromaticity?.y }.sorted()
-            if !xs.isEmpty, !cs.isEmpty {
-                let x = xs[xs.count / 2], y = cs[cs.count / 2]
-                kept = kept.filter {
-                    guard let c = $0.chromaticity else {
+            let sortedX = kept.compactMap { $0.chromaticity?.x }.sorted()
+            let sortedY = kept.compactMap { $0.chromaticity?.y }.sorted()
+            if !sortedX.isEmpty, !sortedY.isEmpty {
+                let x = sortedX[sortedX.count / 2], y = sortedY[sortedY.count / 2]
+                kept = kept.filter { sample in
+                    guard let chromaticity = sample.chromaticity else {
                         return false
                     }
-                    return hypot(c.x - x, c.y - y) <= 0.02
+                    return hypot(chromaticity.x - x, chromaticity.y - y) <= 0.02
                 }
             }
         }
         guard kept.count >= minimumCount else {
             throw MeasurementError.noConsensus
         }
-        let n = Double(kept.count)
+        let keptCount = Double(kept.count)
         func stats(_ values: [Double]) -> (Double, Double) {
-            let mean = values.reduce(0, +) / n
-            let variance = values.reduce(0) { $0 + pow($1 - mean, 2) } / (n - 1)
-            return (mean, sqrt(variance / n))
+            let mean = values.reduce(0, +) / keptCount
+            let variance = values.reduce(0) { $0 + pow($1 - mean, 2) } / (keptCount - 1)
+            return (mean, sqrt(variance / keptCount))
         }
         let x = stats(kept.map(\.xyz.x)), y = stats(kept.map(\.xyz.y)), z = stats(kept.map(\.xyz.z))
         return PatchMeasurement(

@@ -42,6 +42,17 @@ public enum ProbeHapticCue: Sendable, Hashable, CaseIterable {
     case measurementStarted, verification
     case success, confirmed, measurementComplete, rejected, failure, refused, cancelled, selection
 
+    /// One transient of a cue: its start in seconds, its relative weight and its relative sharpness.
+    private struct Tap {
+        let time: Double, weight: Double, sharpness: Double
+
+        init(_ time: Double, _ weight: Double, _ sharpness: Double) {
+            self.time = time
+            self.weight = weight
+            self.sharpness = sharpness
+        }
+    }
+
     public var isTerminal: Bool {
         switch self {
         case .success, .confirmed, .measurementComplete, .rejected, .failure, .refused, .cancelled:
@@ -53,64 +64,64 @@ public enum ProbeHapticCue: Sendable, Hashable, CaseIterable {
     }
 
     public func plan(strength: ProbeHapticStrength) -> ProbeHapticPlan {
-        let values: [(Double, Double, Double)] = switch self {
+        let values: [Tap] = switch self {
         case .connected:
-            [(0, 0.08, 0.2), (0.075, 0.13, 0.25)]
+            [Tap(0, 0.08, 0.2), Tap(0.075, 0.13, 0.25)]
 
         case .disconnected:
-            [(0, 0.13, 0.2), (0.14, 0.08, 0.15)]
+            [Tap(0, 0.13, 0.2), Tap(0.14, 0.08, 0.15)]
 
         case .placement:
-            [(0, 0.09, 0.2)]
+            [Tap(0, 0.09, 0.2)]
 
         case .alignmentStarted:
-            [(0, 0.06, 0.15)]
+            [Tap(0, 0.06, 0.15)]
 
         case .surfaceFound:
-            [(0, 0.065, 0.12)]
+            [Tap(0, 0.065, 0.12)]
 
         case .surfaceLevel:
-            [(0, 0.07, 0.15), (0.055, 0.09, 0.2)]
+            [Tap(0, 0.07, 0.15), Tap(0.055, 0.09, 0.2)]
 
         case .alignmentNear:
-            [(0, 0.085, 0.2)]
+            [Tap(0, 0.085, 0.2)]
 
         case .alignmentFinished:
-            [(0, 0.12, 0.25)]
+            [Tap(0, 0.12, 0.25)]
 
         case .alignmentUnavailable:
-            [(0, 0.10, 0.12)]
+            [Tap(0, 0.10, 0.12)]
 
         case .measurementStarted:
-            [(0, 0.12, 0.22), (0.065, 0.14, 0.28)]
+            [Tap(0, 0.12, 0.22), Tap(0.065, 0.14, 0.28)]
 
         case .verification:
-            [(0, 0.08, 0.20), (0.055, 0.08, 0.20)]
+            [Tap(0, 0.08, 0.20), Tap(0.055, 0.08, 0.20)]
 
         case .success:
-            [(0, 0.16, 0.3), (0.11, 0.12, 0.22)]
+            [Tap(0, 0.16, 0.3), Tap(0.11, 0.12, 0.22)]
 
         case .confirmed:
-            [(0, 0.11, 0.22), (0.075, 0.11, 0.22)]
+            [Tap(0, 0.11, 0.22), Tap(0.075, 0.11, 0.22)]
 
         case .measurementComplete:
-            [(0, 0.10, 0.16)]
+            [Tap(0, 0.10, 0.16)]
 
         case .rejected, .refused:
-            [(0, 0.12, 0.18), (0.15, 0.08, 0.12)]
+            [Tap(0, 0.12, 0.18), Tap(0.15, 0.08, 0.12)]
 
         case .failure:
-            [(0, 0.14, 0.20), (0.10, 0.10, 0.16), (0.22, 0.08, 0.12)]
+            [Tap(0, 0.14, 0.20), Tap(0.10, 0.10, 0.16), Tap(0.22, 0.08, 0.12)]
 
         case .cancelled:
-            [(0, 0.08, 0.12)]
+            [Tap(0, 0.08, 0.12)]
 
         case .selection:
-            [(0, 0.055, 0.18)]
+            [Tap(0, 0.055, 0.18)]
         }
-        return ProbeHapticPlan(cue: self, pulses: values.map {
+        return ProbeHapticPlan(cue: self, pulses: values.map { tap in
             // A little sharpness keeps short taps crisp instead of a dull thud.
-            .init(time: $0.0, intensity: strength.intensity($0.1), sharpness: 0.3 + 0.8 * $0.2)
+            .init(time: tap.time, intensity: strength.intensity(tap.weight), sharpness: 0.3 + 0.8 * tap.sharpness)
         })
     }
 }

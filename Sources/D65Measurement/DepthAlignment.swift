@@ -81,7 +81,9 @@ public struct AlignmentSamplingGate: Sendable {
 
     private var resumeAt: Date?
 
-    public init() {}
+    public init() {
+        // Starts open: nothing blocks sampling until `begin()`.
+    }
 
     public mutating func begin() {
         awaitingCameraStop = true
@@ -103,14 +105,24 @@ public struct AlignmentSamplingGate: Sendable {
 
 /// Plane fit over a central depth ROI. Heuristic quality gates are not a sensor-accuracy guarantee.
 public enum DepthAlignmentEstimator {
-    public static func estimate(_ pixels: [DepthPixel], intrinsics k: DepthCameraIntrinsics) -> DepthAlignmentReading {
+    /// Fits a plane to depth pixels and reports its distance along the camera's optical axis, its tilt
+    /// away from facing the camera, and the RMS distance of the pixels from it.
+    ///
+    /// `pixels` are positions in the depth map with their depths, and `intrinsics` must be in that map's
+    /// pixel units. The reading is `.noReliableDepth` unless at least 16 pixels, and 60 % of all of them,
+    /// lie close to one flat surface 0.15–1.5 m away and tilted no more than 65°.
+    public static func estimate(
+        _ pixels: [DepthPixel],
+        intrinsics camera: DepthCameraIntrinsics,
+    ) -> DepthAlignmentReading {
         let unavailable = DepthAlignmentReading(
             status: .noReliableDepth,
             message: "No reliable flat-surface depth. Use the outline and finish by contact.",
         )
+        let cameraValues = [camera.focalLengthX, camera.focalLengthY, camera.principalPointX, camera.principalPointY]
         guard
-            [k.focalLengthX, k.focalLengthY, k.principalPointX, k.principalPointY].allSatisfy(\.isFinite),
-            k.focalLengthX > 0, k.focalLengthY > 0,
+            cameraValues.allSatisfy(\.isFinite),
+            camera.focalLengthX > 0, camera.focalLengthY > 0,
             pixels.count >= 16
         else {
             return unavailable
@@ -127,32 +139,32 @@ public enum DepthAlignmentEstimator {
         guard kept.count >= 16, Double(kept.count) / Double(pixels.count) >= 0.6 else {
             return unavailable
         }
-        let points = kept.map { SIMD3(
-            ($0.x - k.principalPointX) / k.focalLengthX * $0.meters,
-            ($0.y - k.principalPointY) / k.focalLengthY * $0.meters,
-            $0.meters,
-        ) }
-        let mean = points.reduce(SIMD3<Double>.zero, +) / Double(points.count)
-        var xx = 0.0, xy = 0.0, yy = 0.0, xz = 0.0, yz = 0.0
-        for point in points {
-            let d = point - mean
-            xx += d.x * d.x
-            xy += d.x * d.y
-            yy += d.y * d.y
-            xz += d.x * d.z
-            yz += d.y * d.z
+        let points = kept.map { pixel in
+            let x = (pixel.x - camera.principalPointX) / camera.focalLengthX * pixel.meters
+            let y = (pixel.y - camera.principalPointY) / camera.focalLengthY * pixel.meters
+            return SIMD3(x, y, pixel.meters)
         }
-        let determinant = xx * yy - xy * xy
+        let mean = points.reduce(SIMD3<Double>.zero, +) / Double(points.count)
+        var sumXX = 0.0, sumXY = 0.0, sumYY = 0.0, sumXZ = 0.0, sumYZ = 0.0
+        for point in points {
+            let offset = point - mean
+            sumXX += offset.x * offset.x
+            sumXY += offset.x * offset.y
+            sumYY += offset.y * offset.y
+            sumXZ += offset.x * offset.z
+            sumYZ += offset.y * offset.z
+        }
+        let determinant = sumXX * sumYY - sumXY * sumXY
         guard determinant.isFinite, determinant > 1e-12 else {
             return unavailable
         }
-        let a = (xz * yy - yz * xy) / determinant
-        let b = (yz * xx - xz * xy) / determinant
+        let a = (sumXZ * sumYY - sumYZ * sumXY) / determinant
+        let b = (sumYZ * sumXX - sumXZ * sumXY) / determinant
         let distance = mean.z - a * mean.x - b * mean.y // Intersection with the camera's optical axis.
         let normalLength = sqrt(1 + a * a + b * b)
         let tilt = atan(hypot(a, b)) * 180 / .pi
-        let residual = sqrt(points.reduce(0) {
-            $0 + pow(($1.z - a * $1.x - b * $1.y - distance) / normalLength, 2)
+        let residual = sqrt(points.reduce(0) { sum, point in
+            sum + pow((point.z - a * point.x - b * point.y - distance) / normalLength, 2)
         } / Double(points.count))
         guard
             [distance, tilt, residual].allSatisfy(\.isFinite), (0.15 ... 1.5).contains(distance),
