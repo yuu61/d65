@@ -40,21 +40,32 @@ private final class PersistentRamp: TransferTableBackend, @unchecked Sendable {
 @MainActor
 final class TableJournalTests: XCTestCase {
     private let gains = RGBGains(r: 0.98, g: 1, b: 0.9)
-    private var url: URL!
+    private var temporaryURL: URL?
+
+    /// The journal file of the running test, in a directory of its own.
+    private var url: URL {
+        get throws {
+            try XCTUnwrap(temporaryURL)
+        }
+    }
 
     override func setUp() async {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "/TableJournal.json")
+        temporaryURL = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + "/TableJournal.json")
     }
 
     override func tearDown() async {
-        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        if let temporaryURL {
+            try? FileManager.default.removeItem(at: temporaryURL.deletingLastPathComponent())
+        }
     }
 
     func testARestartDoesNotCompoundTheCorrection() async throws {
         let ramp = PersistentRamp()
         let corrected = try crashedRun(on: ramp)
 
-        let journal = TableJournal(url: url)
+        let journal = try TableJournal(url: url)
         let hold = CorrectionHold(backend: JournaledTransferTable(ramp, identity: "uuid-1", journal: journal))
         try hold.hold(gains, gamma: 2.2)
         XCTAssertEqual(ramp.table.blue, corrected.blue, "the correction scales the recorded original, not its own ramp")
@@ -66,10 +77,10 @@ final class TableJournalTests: XCTestCase {
     func testRecoveryPutsBackTheOriginalAnEarlierRunLeft() async throws {
         let ramp = PersistentRamp()
         _ = try crashedRun(on: ramp)
-        let journal = TableJournal(url: url)
+        let journal = try TableJournal(url: url)
         XCTAssertEqual(journal.recoverLeftovers(online: ["uuid-1"]) { _ in ramp }, [.restored(identity: "uuid-1")])
         XCTAssertTrue(ramp.isOriginal)
-        XCTAssertNil(TableJournal(url: url).entry(for: "uuid-1"), "the record is gone from disk too")
+        XCTAssertNil(try TableJournal(url: url).entry(for: "uuid-1"), "the record is gone from disk too")
     }
 
     func testARampSomeoneElseSetSinceIsLeftAlone() async throws {
@@ -82,7 +93,7 @@ final class TableJournalTests: XCTestCase {
             blue: [0, 0.3, 0.55, 0.8, 1],
         )
         ramp.table = theirs
-        let journal = TableJournal(url: url)
+        let journal = try TableJournal(url: url)
         XCTAssertEqual(journal.recoverLeftovers(online: ["uuid-1"]) { _ in ramp }, [.superseded(identity: "uuid-1")])
         XCTAssertEqual(ramp.table.blue, theirs.blue)
 
@@ -96,7 +107,7 @@ final class TableJournalTests: XCTestCase {
         let ramp = PersistentRamp()
         let corrected = try crashedRun(on: ramp)
         // The display was offline at start, so recovery kept its record; it returns with D65's ramp.
-        let journal = TableJournal(url: url)
+        let journal = try TableJournal(url: url)
         XCTAssertEqual(journal.recoverLeftovers(online: []) { _ in ramp }, [])
         XCTAssertNotNil(journal.entry(for: "uuid-1"))
         let backend = JournaledTransferTable(ramp, identity: "uuid-1", journal: journal)
@@ -107,13 +118,13 @@ final class TableJournalTests: XCTestCase {
     func testAWriteIsRecordedBeforeItReachesTheDisplay() async throws {
         let ramp = PersistentRamp()
         ramp.failWrites = true
-        let journal = TableJournal(url: url)
+        let journal = try TableJournal(url: url)
         let hold = CorrectionHold(backend: JournaledTransferTable(ramp, identity: "uuid-1", journal: journal))
         XCTAssertThrowsError(try hold.hold(gains, gamma: 2.2))
         XCTAssertNotNil(journal.entry(for: "uuid-1"), "recorded first, in case the write lands before the process dies")
         ramp.failWrites = false
         XCTAssertEqual(
-            TableJournal(url: url).recoverLeftovers(online: ["uuid-1"]) { _ in ramp },
+            try TableJournal(url: url).recoverLeftovers(online: ["uuid-1"]) { _ in ramp },
             [.superseded(identity: "uuid-1")],
             "the write never landed, so there is nothing to undo",
         )
@@ -145,7 +156,7 @@ final class TableJournalTests: XCTestCase {
 
     /// A run that held a correction on `ramp` and then died without restoring it.
     private func crashedRun(on ramp: PersistentRamp) throws -> DisplayTransferSnapshot {
-        let hold = CorrectionHold(backend: JournaledTransferTable(
+        let hold = try CorrectionHold(backend: JournaledTransferTable(
             ramp,
             identity: "uuid-1",
             journal: TableJournal(url: url),

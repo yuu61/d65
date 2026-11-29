@@ -56,7 +56,9 @@ private final class FakeKeeper: CorrectionKeeping {
     @discardableResult
     func finishCalibration() -> Task<Void, Never> {
         journal.note("agent.finish")
-        return Task {}
+        return Task {
+            // Nothing to resume: this keeper never paused the hardware controls.
+        }
     }
 
     func compare(original: Bool, identity _: String) {
@@ -106,13 +108,13 @@ private final class FakeHost: CalibrationSessionHost {
 }
 
 private struct NoTable: TransferTableBackend {
-    func probe()
-        -> DisplayTransferSnapshot
-    {
+    func probe() -> DisplayTransferSnapshot {
         DisplayTransferSnapshot(displayID: 0, red: [], green: [], blue: [])
     }
 
-    func restore(_: DisplayTransferSnapshot) {}
+    func restore(_: DisplayTransferSnapshot) {
+        // There is no table to write.
+    }
 }
 
 private struct FakePlatform: AgentPlatform {
@@ -134,12 +136,18 @@ private struct FakePlatform: AgentPlatform {
     }
 
     @MainActor
-    func resetSystemColours() {}
+    func resetSystemColours() {
+        // Not needed by these tests.
+    }
+
     func monitorReading(displayID _: UInt32) -> MonitorReading {
         .values(["contrast": 50, "preset": nil])
     }
 
-    func refreshMonitorControl() {}
+    func refreshMonitorControl() {
+        // Not needed by these tests.
+    }
+
     func readAdjustments(displayID _: UInt32, identity _: String) async -> [MonitorAdjustment: DDCValue] {
         [:]
     }
@@ -154,7 +162,9 @@ private struct FakePlatform: AgentPlatform {
         throw AdjustmentError.unavailable
     }
 
-    func setAdjustmentsSuspended(_: Bool) async {}
+    func setAdjustmentsSuspended(_: Bool) async {
+        // Not needed by these tests.
+    }
 }
 
 private struct ListenerUnavailable: Error {}
@@ -181,17 +191,15 @@ final class SessionFlowTests: XCTestCase {
         height: 2_160,
         refreshRate: 60,
     )
-    private var directory: URL!
-    private var journal: Journal!
-    private var keeper: FakeKeeper!
-    private var host: FakeHost!
+    private let directory = FileManager.default
+        .temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private lazy var journal = Journal()
+    private lazy var keeper = FakeKeeper(journal: journal)
+    private lazy var host = FakeHost(journal: journal)
     private var cues: [SessionCue] = []
 
     override func setUp() async {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        journal = Journal()
-        keeper = FakeKeeper(journal: journal)
-        host = FakeHost(journal: journal)
         cues = []
     }
 
@@ -340,7 +348,7 @@ final class SessionFlowTests: XCTestCase {
     }
 
     private func makeFlow(serviceFails: Bool = false) -> SessionFlow {
-        let host = host!
+        let sessionHost = host
         let flow = SessionFlow(
             keeper: keeper,
             platform: FakePlatform(displays: [builtin, k27]),
@@ -350,7 +358,7 @@ final class SessionFlowTests: XCTestCase {
             if serviceFails {
                 throw ListenerUnavailable()
             }
-            return host
+            return sessionHost
         }
         flow.onCue = { [weak self] in self?.cues.append($0) }
         flow.reloadDisplays()

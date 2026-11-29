@@ -85,9 +85,9 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
     }
 
     func setAdjustments(_ values: [MonitorAdjustment: DDCValue], failure: AdjustmentError? = nil) {
-        locked {
-            $0.adjustments = values
-            $0.adjustmentFailure = failure
+        locked { state in
+            state.adjustments = values
+            state.adjustmentFailure = failure
         }
     }
 
@@ -170,9 +170,9 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
             if let failure = state.adjustmentFailure {
                 return .failure(failure)
             }
-            let value = DDCValue(current: value, maximum: maximum)
-            state.adjustments[control] = value
-            return .success(value)
+            let accepted = DDCValue(current: value, maximum: maximum)
+            state.adjustments[control] = accepted
+            return .success(accepted)
         }.get()
     }
 
@@ -207,16 +207,15 @@ final class CorrectionAgentTests: XCTestCase {
         height: 2_160,
         refreshRate: 60,
     )
-    private var directory: URL!
-    private var platform: FakePlatform!
-    private var store: CorrectionStore!
+    private let directory = FileManager.default
+        .temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private let platform = FakePlatform()
+    private lazy var store = CorrectionStore(url: directory.appendingPathComponent("Corrections.json"))
 
     override func setUp() async {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        platform = FakePlatform()
         platform.displays = [k27]
         platform.setReading(.values(["contrast": 50, "preset": 5]), for: k27.id)
-        store = CorrectionStore(url: directory.appendingPathComponent("Corrections.json"))
     }
 
     override func tearDown() async {
@@ -424,7 +423,7 @@ final class CorrectionAgentTests: XCTestCase {
     /// An agent with one kept correction for the K27, started.
     private func startedAgent(holdsDisplays: Bool = true) throws -> (CorrectionAgent, FakeClock) {
         let kept = record()
-        try store.save(StoredCorrection(record: kept, gains: kept.bestGains!))
+        try store.save(StoredCorrection(record: kept, gains: XCTUnwrap(kept.bestGains)))
         let clock = FakeClock()
         let agent = CorrectionAgent(platform: platform, store: store, clock: clock, holdsDisplays: holdsDisplays)
         agent.start()
