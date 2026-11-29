@@ -15,6 +15,14 @@ enum TrayGlyph {
         let b: UInt32
     }
 
+    /// The mark's dimensions in pixels at one icon size: the icon's side, the ring's radius and
+    /// its stroke width.
+    private struct Geometry {
+        let side: Double
+        let radius: Double
+        let stroke: Double
+    }
+
     static func icon(for summary: AgentSummary) -> HICON? {
         let size = GetSystemMetricsForDpi(Int32(SM_CXSMICON), GetDpiForSystem())
         return icon(for: summary, size: max(16, size), dark: !taskbarIsLight())
@@ -57,6 +65,7 @@ enum TrayGlyph {
     static func render(_ summary: AgentSummary, size: Int, ink: Ink) -> [UInt32] {
         let side = Double(size), centre = side / 2
         let radius = side * 0.36, stroke = max(1.6, side * 0.115)
+        let geometry = Geometry(side: side, radius: radius, stroke: stroke)
         var pixels = [UInt32](repeating: 0, count: size * size)
         for y in 0 ..< size {
             for x in 0 ..< size {
@@ -65,7 +74,7 @@ enum TrayGlyph {
                     for subX in 0 ..< 4 {
                         let dx = Double(x) + (Double(subX) + 0.5) / 4 - centre
                         let dy = Double(y) + (Double(subY) + 0.5) / 4 - centre
-                        if inside(dx, dy, summary: summary, side: side, radius: radius, stroke: stroke) {
+                        if inside(dx, dy, summary: summary, geometry: geometry) {
                             covered += 1
                         }
                     }
@@ -100,14 +109,8 @@ enum TrayGlyph {
         return status == ERROR_SUCCESS && value != 0
     }
 
-    private static func inside(
-        _ dx: Double,
-        _ dy: Double,
-        summary: AgentSummary,
-        side: Double,
-        radius: Double,
-        stroke: Double,
-    ) -> Bool {
+    private static func inside(_ dx: Double, _ dy: Double, summary: AgentSummary, geometry: Geometry) -> Bool {
+        let side = geometry.side, radius = geometry.radius, stroke = geometry.stroke
         let distance = (dx * dx + dy * dy).squareRoot()
         var ring = abs(distance - radius) <= stroke / 2
         switch summary {
