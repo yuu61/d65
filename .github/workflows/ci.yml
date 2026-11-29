@@ -153,6 +153,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/probe.log" 2>&1 \
             || { grep -E 'error:' "$RUNNER_TEMP/probe.log"; tail -n 20 "$RUNNER_TEMP/probe.log"; exit 1; }
 
+      # Nothing else compiles them: they run as `swift scripts/<file>` on a Mac when the images change.
+      - name: Type-check the image scripts
+        run: |
+          swiftc -typecheck scripts/make-icons.swift
+          swiftc -typecheck scripts/make-poster.swift
+
       - name: SwiftLint analyze (apps)
         env:
           SWIFTLINT_VERSION: 0.65.1
