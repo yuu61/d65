@@ -11,10 +11,11 @@ owns the workflow used by the CLI and Mac app. Platform and transport adapters s
 | D65Measurement | samples, tagged measurement windows, validation and statistics | Core |
 | D65Display | transfer-table transactions, mode keys, the platform-neutral `DisplayInfo`, macOS gamma and DDC transport | Core |
 | D65Calibration | session lifecycle, correction passes, effect tests, experiment records | Core, Measurement, Display |
+| D65Agent | keeping corrections after a session: store, holds, monitor-state guard, reapply on reconnect and wake, DDC/CI hand-off to sessions | Calibration, Display |
 | D65ProbeSupport | pure probe haptic patterns, scene timing and sampling guard | Measurement |
 | D65Link | versioned messages and bounded length-prefixed JSON framing | Core, Measurement |
 | D65Host | the probe service: connection lease, placement, runs, completion messages | Calibration, Link, Measurement |
-| D65MacRuntime | Network.framework listener, AppKit patch window, selected display | Host, Calibration, Link, Display |
+| D65MacRuntime | Network.framework listener, AppKit patch window, selected display, the agent's macOS platform | Host, Agent, Calibration, Link, Display |
 | D65WindowsRuntime | Winsock listener with DNS-SD, Win32 patch window, GDI gamma ramps, dxva2 DDC/CI | Host, Calibration, Link, Display |
 | d65 / D65Mac | command/UI configuration and presentation of results | libraries above |
 
@@ -137,7 +138,8 @@ The GUI Keep/Discard path and sensor accuracy against a reference remain unverif
 ## Non-goals
 
 No distributed services, ICC profiling, gamut correction, or reference-colorimeter accuracy claims.
-The Mac agent owns explicitly kept corrections through `CorrectionHold`, restores on normal quit,
+`D65Agent.CorrectionAgent` owns explicitly kept corrections through `CorrectionHold`; the Mac app
+wraps it with AppKit's display and wake notifications and a poll timer. It restores on normal quit,
 and can reapply stored corrections when launched or when a display returns. Engine sessions still
 restore before Review; preview/Keep is separate from measurement. Full mode validity and crash
 recovery beyond macOS process-exit behavior remain limitations.

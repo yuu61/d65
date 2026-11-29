@@ -14,6 +14,7 @@ let package = Package(
         .library(name: "D65ProbeSupport", targets: ["D65ProbeSupport"]),
         .library(name: "D65Display", targets: ["D65Display"]),
         .library(name: "D65Calibration", targets: ["D65Calibration"]),
+        .library(name: "D65Agent", targets: ["D65Agent"]),
         .library(name: "D65Host", targets: ["D65Host"]),
         .library(name: "D65MacRuntime", targets: ["D65MacRuntime"]),
         .library(name: "D65WindowsRuntime", targets: ["D65WindowsRuntime"]),
@@ -30,11 +31,14 @@ let package = Package(
             linkerSettings: [.linkedFramework("IOKit", .when(platforms: [.macOS]))]
         ),
         .target(name: "D65Calibration", dependencies: ["D65Core", "D65Measurement", "D65Display"]),
+        // Keeps corrections after a session, the same on every desktop platform; each runtime
+        // supplies its displays, transfer tables and DDC/CI.
+        .target(name: "D65Agent", dependencies: ["D65Calibration", "D65Core", "D65Display"]),
         // The probe host, the same on every desktop platform; each runtime supplies its transport,
         // patch window and display.
         .target(name: "D65Host", dependencies: ["D65Calibration", "D65Link", "D65Measurement"],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "D65MacRuntime", dependencies: ["D65Host", "D65Calibration", "D65Link", "D65Display"],
+        .target(name: "D65MacRuntime", dependencies: ["D65Host", "D65Agent", "D65Calibration", "D65Link", "D65Display"],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(
             name: "D65WindowsRuntime",
@@ -56,6 +60,7 @@ let package = Package(
         .testTarget(name: "D65ProbeSupportTests", dependencies: ["D65ProbeSupport"]),
         .testTarget(name: "D65HostTests", dependencies: ["D65Host"]),
         .testTarget(name: "D65CalibrationTests", dependencies: ["D65Calibration", "D65Link"]),
+        .testTarget(name: "D65AgentTests", dependencies: ["D65Agent"]),
         .testTarget(name: "D65CoreTests", dependencies: ["D65Core"]),
         .testTarget(name: "D65LinkTests", dependencies: ["D65Link", "D65Measurement"]),
     ]
