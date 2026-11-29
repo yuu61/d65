@@ -1,5 +1,6 @@
 import D65Core
 import D65Display
+import D65Measurement
 
 extension CalibrationEngine {
     /// One DDC/CI control under test: its code, its value before the test, the white measured

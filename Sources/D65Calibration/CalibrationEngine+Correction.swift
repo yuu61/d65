@@ -1,4 +1,5 @@
 import D65Core
+import D65Measurement
 
 extension CalibrationEngine {
     /// What every correction pass of a run is measured and scored against.
