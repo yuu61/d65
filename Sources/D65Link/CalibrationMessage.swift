@@ -20,8 +20,12 @@ public enum FramingError: Error, Equatable {
 
 /// Length-prefixed JSON framing: 4-byte big-endian length, then the payload.
 public enum MessageFraming {
+    /// Largest payload a frame may carry, in bytes (1 MiB). A longer one is refused as `frameTooLarge`,
+    /// both when encoding and when a received length prefix announces it.
     public static let maximumFrameSize = 1 << 20
 
+    /// One frame for `message`: the payload's length, then the payload as JSON with sorted keys and
+    /// dates in seconds since 1970. Throws `frameTooLarge` when the payload exceeds `maximumFrameSize`.
     public static func encode(_ message: CalibrationMessage) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
@@ -36,6 +40,8 @@ public enum MessageFraming {
         return frame
     }
 
+    /// Decodes the frame at the start of `frame`; any bytes after it are ignored. Throws `truncated`
+    /// when the frame is incomplete and `malformed` when its payload is not a message.
     public static func decode(_ frame: Data) throws -> CalibrationMessage {
         guard frame.count >= 4 else {
             throw FramingError.truncated
@@ -77,6 +83,7 @@ public enum MessageFraming {
     }
 }
 
+/// Constants the host and the probe share: how they find each other and which protocol they speak.
 public enum Link {
     /// Bonjour service type advertised by the Mac and browsed by the probe.
     public static let serviceType = "_d65._tcp"

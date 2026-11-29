@@ -116,6 +116,8 @@ public struct DisplayPrimaries: Sendable {
     }
 }
 
+/// Works out the channel gains that bring a display's measured white onto a target, and what white
+/// a given set of gains should produce.
 public enum WhitePointSolver {
     /// Per-channel gains that move a measured white point onto `target`.
     ///

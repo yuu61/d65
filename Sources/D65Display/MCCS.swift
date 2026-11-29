@@ -166,14 +166,22 @@ public struct MCCSCapabilities: Sendable, Equatable {
 /// Names follow MCCS 2.2a. A monitor may implement a code differently or not at all; the
 /// capabilities string and a sensor measurement decide what a code does on a given panel.
 public enum MCCS {
+    /// `0x10` Luminance: the continuous control a monitor's menu calls brightness.
     public static let luminance: UInt8 = 0x10
+    /// `0x12` Contrast.
     public static let contrast: UInt8 = 0x12
+    /// `0x14` Select Colour Preset; `presetName(_:)` names its values.
     public static let colorPreset: UInt8 = 0x14
+    /// `0x52` Active Control: reads the code of a control whose value has changed on the monitor.
     public static let activeControl: UInt8 = 0x52
+    /// `0x60` Input Source.
     public static let inputSource: UInt8 = 0x60
+    /// `0xDC` Display Mode: the monitor's picture mode.
     public static let displayMode: UInt8 = 0xDC
+    /// `0xDF` VCP Version: the MCCS version the monitor implements.
     public static let vcpVersion: UInt8 = 0xDF
 
+    /// Names of standard controls, by VCP code. Not every MCCS code is listed; `name(of:)` answers for the rest.
     public static let names: [UInt8: String] = [
         0x02: "New Control Value", 0x04: "Restore Factory Defaults", 0x05: "Restore Factory Luminance/Contrast",
         0x06: "Restore Factory Geometry", 0x08: "Restore Factory Colour", 0x0B: "Colour Temperature Increment",
@@ -203,6 +211,7 @@ public enum MCCS {
         ("contrast", contrast), ("preset", colorPreset), ("displayMode", displayMode),
     ]
 
+    /// The name to show for `code`: its entry in `names`, or `Manufacturer or unknown 0x…` with the code.
     public static func name(of code: UInt8) -> String {
         names[code] ?? String(format: "Manufacturer or unknown 0x%02X", code)
     }

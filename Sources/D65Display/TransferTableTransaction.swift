@@ -15,10 +15,13 @@ public final class TransferTableTransaction {
     private var baseline: DisplayTransferSnapshot?
     private var changed = false
 
+    /// A transaction over `backend`'s tables. Nothing is read or written until `begin()`.
     public init(backend: any TransferTableBackend) {
         self.backend = backend
     }
 
+    /// Captures the display's current tables as the baseline. Throws `alreadyStarted` while a
+    /// baseline is held, and the backend's error when the tables cannot be read.
     public func begin() throws {
         guard baseline == nil else {
             throw TransferTransactionError.alreadyStarted
@@ -27,6 +30,9 @@ public final class TransferTableTransaction {
         changed = false
     }
 
+    /// Writes the baseline tables scaled so that linear light changes by `gains`, for a display of the
+    /// given `gamma`. The gains are cumulative: each call replaces the last correction instead of
+    /// compounding it. Throws `notStarted` before `begin()`, and the backend's error when the write fails.
     public func setCumulativeGains(_ gains: RGBGains, gamma: Double) throws {
         guard let baseline else {
             throw TransferTransactionError.notStarted
@@ -41,6 +47,8 @@ public final class TransferTableTransaction {
         try backend.restore(table)
     }
 
+    /// Ends the transaction, writing the baseline back if any correction was attempted. Does nothing
+    /// when no transaction is open. If the write fails the baseline is kept, so the call can be retried.
     public func restore() throws {
         guard let baseline else {
             return

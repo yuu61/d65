@@ -34,6 +34,7 @@ public struct Lab: Codable, Hashable, Sendable {
     // swiftlint:enable identifier_name
 }
 
+/// Colour differences between two stimuli, as CIEDE2000 ΔE00.
 public enum ColorDifference {
     // swiftlint:disable identifier_name - symbols follow Sharma, Wu & Dalal (2005)
 
@@ -124,6 +125,8 @@ public enum ColorDifference {
 
     // swiftlint:enable identifier_name
 
+    /// CIEDE2000 between two tristimulus values, each converted to L*a*b* under `white`.
+    /// All three must be on one luminance scale; the default white is D65 at Y = 1.
     public static func deltaE00(_ lhs: XYZ, _ rhs: XYZ, white: XYZ = Chromaticity.d65.xyz()) -> Double {
         deltaE00(Lab(xyz: lhs, white: white), Lab(xyz: rhs, white: white))
     }

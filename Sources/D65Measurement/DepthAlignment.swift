@@ -81,7 +81,9 @@ public struct AlignmentSamplingGate: Sendable {
 
     private var resumeAt: Date?
 
-    public init() {}
+    public init() {
+        // Starts open: nothing blocks sampling until `begin()`.
+    }
 
     public mutating func begin() {
         awaitingCameraStop = true
@@ -103,6 +105,12 @@ public struct AlignmentSamplingGate: Sendable {
 
 /// Plane fit over a central depth ROI. Heuristic quality gates are not a sensor-accuracy guarantee.
 public enum DepthAlignmentEstimator {
+    /// Fits a plane to depth pixels and reports its distance along the camera's optical axis, its tilt
+    /// away from facing the camera, and the RMS distance of the pixels from it.
+    ///
+    /// `pixels` are positions in the depth map with their depths, and `intrinsics` must be in that map's
+    /// pixel units. The reading is `.noReliableDepth` unless at least 16 pixels, and 60 % of all of them,
+    /// lie close to one flat surface 0.15–1.5 m away and tilted no more than 65°.
     public static func estimate(
         _ pixels: [DepthPixel],
         intrinsics camera: DepthCameraIntrinsics,

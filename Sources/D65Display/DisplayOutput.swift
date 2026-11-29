@@ -60,10 +60,17 @@ public struct DisplayModeKey: Codable, Hashable, Sendable {
 
 /// A `DisplayOutput` that does nothing, useful for previews and tests.
 public struct NullDisplayOutput: DisplayOutput {
-    public init() {}
+    public init() {
+        // Nothing to set up: this output keeps no state.
+    }
 
-    public func apply(_: RGBGains) {}
-    public func reset() {}
+    public func apply(_: RGBGains) {
+        // Discards the gains: no display is driven.
+    }
+
+    public func reset() {
+        // Nothing was applied, so there is nothing to undo.
+    }
 }
 
 public struct DDCValue: Sendable, Equatable {
