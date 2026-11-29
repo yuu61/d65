@@ -88,7 +88,7 @@ public struct MacDisplayOutput: DisplayOutput, TransferTableBackend {
         }
     }
 
-    public func reset() throws {
+    public func reset() {
         CGDisplayRestoreColorSyncSettings()
     }
 }

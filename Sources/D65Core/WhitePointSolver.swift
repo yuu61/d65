@@ -2,7 +2,7 @@ import Foundation
 
 /// Row-major 3×3 matrix.
 public struct Matrix3x3: Equatable, Sendable {
-    public static let identity = Matrix3x3([1, 0, 0, 0, 1, 0, 0, 0, 1])
+    public static let identity = Self([1, 0, 0, 0, 1, 0, 0, 0, 1])
 
     public var m: [Double] // 9 elements, row-major
 
@@ -30,7 +30,7 @@ public struct Matrix3x3: Equatable, Sendable {
         )
     }
 
-    public func multiplied(by other: Matrix3x3) -> Matrix3x3 {
+    public func multiplied(by other: Self) -> Self {
         var result = [Double](repeating: 0, count: 9)
         for row in 0 ..< 3 {
             for column in 0 ..< 3 {
@@ -41,10 +41,10 @@ public struct Matrix3x3: Equatable, Sendable {
                 result[row * 3 + column] = sum
             }
         }
-        return Matrix3x3(result)
+        return Self(result)
     }
 
-    public func inverted() -> Matrix3x3? {
+    public func inverted() -> Self? {
         let det = determinant
         guard abs(det) > 1e-12 else {
             return nil
@@ -60,20 +60,20 @@ public struct Matrix3x3: Equatable, Sendable {
             (m[1] * m[6] - m[0] * m[7]) / det,
             (m[0] * m[4] - m[1] * m[3]) / det,
         ]
-        return Matrix3x3(inv)
+        return Self(inv)
     }
 }
 
 /// Chromaticities of a display's primaries and its reference white.
 public struct DisplayPrimaries: Sendable {
-    public static let sRGB = DisplayPrimaries(
+    public static let sRGB = Self(
         red: Chromaticity(x: 0.640, y: 0.330),
         green: Chromaticity(x: 0.300, y: 0.600),
         blue: Chromaticity(x: 0.150, y: 0.060),
         white: .d65,
     )
 
-    public static let displayP3 = DisplayPrimaries(
+    public static let displayP3 = Self(
         red: Chromaticity(x: 0.680, y: 0.320),
         green: Chromaticity(x: 0.265, y: 0.690),
         blue: Chromaticity(x: 0.150, y: 0.060),

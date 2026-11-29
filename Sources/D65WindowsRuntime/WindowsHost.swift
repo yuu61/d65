@@ -84,7 +84,7 @@ public enum WindowsHost {
     public static func onInterrupt(_ handler: @escaping @MainActor () -> Void) {
         interruptHandler = handler
         SetConsoleCtrlHandler({ _ in
-            onMain { WindowsHost.interruptHandler?() }
+            onMain { Self.interruptHandler?() }
             // Hold the console's close until the handler exits the process (Windows allows ~5 s).
             Sleep(5_000)
             return true

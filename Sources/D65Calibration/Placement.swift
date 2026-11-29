@@ -3,14 +3,14 @@ import Foundation
 
 public enum PlacementState: String, Sendable, Equatable {
     /// No preview reading has arrived yet.
-    case waiting
+    case waiting = "waiting"
     /// Readings arrive but are too dim to be the phone lying on a lit patch.
-    case tooDark
+    case tooDark = "tooDark"
     /// The probe reports motion, or readings stopped arriving (the probe drops moving samples).
-    case moving
+    case moving = "moving"
     /// Consistent readings, not yet for long enough.
-    case settling
-    case settled
+    case settling = "settling"
+    case settled = "settled"
 }
 
 public struct PlacementReading: Sendable, Equatable {

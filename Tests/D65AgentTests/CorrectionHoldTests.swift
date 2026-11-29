@@ -16,11 +16,11 @@ private final class MemoryBackend: TransferTableBackend, @unchecked Sendable {
         original = table
     }
 
-    func probe() throws -> DisplayTransferSnapshot {
+    func probe() -> DisplayTransferSnapshot {
         table
     }
 
-    func restore(_ snapshot: DisplayTransferSnapshot) throws {
+    func restore(_ snapshot: DisplayTransferSnapshot) {
         table = snapshot
     }
 }

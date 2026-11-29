@@ -3,7 +3,13 @@ import Foundation
 
 /// What a finished session means for the user: one sentence, a reason, and whether the result can be kept.
 public struct SessionSummary: Sendable, Equatable {
-    public enum Tone: String, Sendable { case success, partial, info, warning, critical }
+    public enum Tone: String, Sendable {
+        case success = "success"
+        case partial = "partial"
+        case info = "info"
+        case warning = "warning"
+        case critical = "critical"
+    }
 
     public let tone: Tone
     public let title: String
@@ -123,6 +129,6 @@ public struct SessionSummary: Sendable, Equatable {
         if record.outcome == .confirmed {
             return .confirmed
         }
-        return SessionSummary(record: record).canKeep ? .improved : .rejected
+        return Self(record: record).canKeep ? .improved : .rejected
     }
 }

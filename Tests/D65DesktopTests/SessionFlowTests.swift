@@ -106,13 +106,13 @@ private final class FakeHost: CalibrationSessionHost {
 }
 
 private struct NoTable: TransferTableBackend {
-    func probe() throws
+    func probe()
         -> DisplayTransferSnapshot
     {
         DisplayTransferSnapshot(displayID: 0, red: [], green: [], blue: [])
     }
 
-    func restore(_: DisplayTransferSnapshot) throws {}
+    func restore(_: DisplayTransferSnapshot) {}
 }
 
 private struct FakePlatform: AgentPlatform {
@@ -187,7 +187,7 @@ final class SessionFlowTests: XCTestCase {
     private var host: FakeHost!
     private var cues: [SessionCue] = []
 
-    override func setUp() async throws {
+    override func setUp() async {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         journal = Journal()
         keeper = FakeKeeper(journal: journal)
@@ -195,7 +195,7 @@ final class SessionFlowTests: XCTestCase {
         cues = []
     }
 
-    override func tearDown() async throws {
+    override func tearDown() async {
         try? FileManager.default.removeItem(at: directory)
     }
 

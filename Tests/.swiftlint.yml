@@ -1,0 +1,6 @@
+# Tests だけに当てはまる設定。リポジトリ直下の .swiftlint.yml に重ねて使われる。
+
+disabled_rules:
+  # CI の Windows（Swift 6.1 の XCTest）は @MainActor のテストクラスの同期メソッドを呼べない。
+  # そのため、await のないテストメソッドにも async を付けている。
+  - async_without_await

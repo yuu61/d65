@@ -2,7 +2,7 @@ import Foundation
 
 /// Tristimulus values, relative or absolute. The observer is supplied by the measurement context.
 public struct XYZ: Codable, Hashable, Sendable {
-    public static let zero = XYZ(x: 0, y: 0, z: 0)
+    public static let zero = Self(x: 0, y: 0, z: 0)
 
     public var x: Double
     public var y: Double
@@ -31,16 +31,16 @@ public struct XYZ: Codable, Hashable, Sendable {
         self = chromaticity.xyz(luminance: luminance)
     }
 
-    public func scaled(by factor: Double) -> XYZ {
-        XYZ(x: x * factor, y: y * factor, z: z * factor)
+    public func scaled(by factor: Double) -> Self {
+        Self(x: x * factor, y: y * factor, z: z * factor)
     }
 }
 
 /// CIE xy chromaticity.
 public struct Chromaticity: Codable, Hashable, Sendable {
     /// D65 as used by sRGB / Rec.709 and by the reference white in this project.
-    public static let d65 = Chromaticity(x: 0.3127, y: 0.3290)
-    public static let d50 = Chromaticity(x: 0.3457, y: 0.3585)
+    public static let d65 = Self(x: 0.3127, y: 0.3290)
+    public static let d50 = Self(x: 0.3457, y: 0.3585)
 
     public var x: Double
     public var y: Double

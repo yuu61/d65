@@ -302,7 +302,7 @@ public final class CorrectionAgent {
         log(.debug, .ddc, "polling guarded settings on \(targets.count) display(s)")
         let platform = platform
         return Task.detached(priority: .utility) { [weak self] in
-            let results = CorrectionAgent.read(targets, from: platform)
+            let results = Self.read(targets, from: platform)
             await self?.apply(results)
         }
     }
@@ -501,8 +501,10 @@ public final class CorrectionAgent {
         else {
             return
         }
-        do { try hold(for: display).preview(gains, gamma: record.gamma) }
-        catch { setError("Couldn’t preview the correction: \(error)", for: display.identity) }
+        do { try hold(for: display).preview(gains, gamma: record.gamma) } catch { setError(
+            "Couldn’t preview the correction: \(error)",
+            for: display.identity,
+        ) }
         refresh()
     }
 

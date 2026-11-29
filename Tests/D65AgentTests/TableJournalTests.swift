@@ -23,7 +23,7 @@ private final class PersistentRamp: TransferTableBackend, @unchecked Sendable {
         table = original
     }
 
-    func probe() throws -> DisplayTransferSnapshot {
+    func probe() -> DisplayTransferSnapshot {
         table
     }
 
@@ -42,11 +42,11 @@ final class TableJournalTests: XCTestCase {
     private let gains = RGBGains(r: 0.98, g: 1, b: 0.9)
     private var url: URL!
 
-    override func setUp() async throws {
+    override func setUp() async {
         url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "/TableJournal.json")
     }
 
-    override func tearDown() async throws {
+    override func tearDown() async {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 

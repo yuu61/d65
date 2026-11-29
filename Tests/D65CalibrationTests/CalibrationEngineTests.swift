@@ -314,7 +314,7 @@ private final class Fixture {
 private class ImmediateClock: CalibrationClock {
     var now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func sleep(seconds: Double) async throws {
+    func sleep(seconds: Double) async {
         now.addTimeInterval(seconds)
     }
 }
@@ -331,7 +331,7 @@ private final class PausingClock: ImmediateClock {
         self.pauseAt = pauseAt
     }
 
-    override func sleep(seconds: Double) async throws {
+    override func sleep(seconds: Double) async {
         count += 1
         now.addTimeInterval(seconds)
         if count == pauseAt {
@@ -367,7 +367,7 @@ private final class FakeProbe: CalibrationProbe {
     var verification: ((Int) -> XYZ)?
     var initialWhite = Fixture.white
 
-    func start(_ request: MeasurementRequest) throws {
+    func start(_ request: MeasurementRequest) {
         self.request = request
         count += 1
     }
@@ -426,7 +426,7 @@ private final class FakeDisplay: CalibrationDisplay {
     var controls: [UInt8: UInt16] = [0x10: 30, 0x12: 50, 0x16: 49, 0x6C: 50]
     var writes: [(UInt8, UInt16)] = []
 
-    func begin() throws {
+    func begin() {
         baseline = table
         begins += 1
     }
@@ -475,7 +475,7 @@ private final class FakeDisplay: CalibrationDisplay {
 private final class FakePresenter: PatchPresenter {
     var closed = false
 
-    func show(_: CalibrationPatch) async throws {
+    func show(_: CalibrationPatch) async {
         closed = false
     }
 
@@ -634,7 +634,7 @@ private let metricWhite = Chromaticity(x: 0.300, y: 0.315).xyz(luminance: 100)
 final class MetricClockPublic: CalibrationClock {
     var now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func sleep(seconds: Double) async throws {
+    func sleep(seconds: Double) async {
         now.addTimeInterval(seconds)
     }
 }
@@ -653,11 +653,11 @@ final class MetricFakeProbePublic: CalibrationProbe {
         self.verification = verification
     }
 
-    func start(_: MeasurementRequest) throws {
+    func start(_: MeasurementRequest) {
         count += 1
     }
 
-    func finish(_ request: MeasurementRequest) throws -> [TaggedMeasurement] {
+    func finish(_ request: MeasurementRequest) -> [TaggedMeasurement] {
         let xyz: XYZ = if count > 12 {
             verification(count - 13)
         } else if request.phase == "black" {
@@ -689,16 +689,16 @@ final class MetricFakeDisplayPublic: CalibrationDisplay {
     var begins = 0
     var applied: [RGBGains] = []
 
-    func begin() throws {
+    func begin() {
         begins += 1
     }
 
-    func validate() throws {}
-    func setCumulativeGains(_ gains: RGBGains, gamma _: Double) throws {
+    func validate() {}
+    func setCumulativeGains(_ gains: RGBGains, gamma _: Double) {
         applied.append(gains)
     }
 
-    func restore() throws {}
+    func restore() {}
     func readControl(_ code: UInt8) throws -> DDCValue {
         throw CalibrationError.controlUnavailable(code)
     }
@@ -710,13 +710,13 @@ final class MetricFakeDisplayPublic: CalibrationDisplay {
 
 @MainActor
 final class MetricFakePresenterPublic: PatchPresenter {
-    func show(_: CalibrationPatch) async throws {}
+    func show(_: CalibrationPatch) async {}
     func close() {}
 }
 
 @MainActor
 final class MetricRecorderPublic: ExperimentRecorder {
-    func save(_: ExperimentRecord) throws {}
+    func save(_: ExperimentRecord) {}
 }
 
 @MainActor

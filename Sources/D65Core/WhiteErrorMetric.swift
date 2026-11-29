@@ -5,10 +5,10 @@ import Foundation
 public enum WhiteErrorMetric: String, Codable, Sendable, CaseIterable {
     /// CIEDE2000 (ISO/CIE 11664-6), white normalised to Y = 1. The default, and what the quality
     /// gate's thresholds were chosen on.
-    case ciede2000
+    case ciede2000 = "ciede2000"
     /// Euclidean ΔE' in CAM16-UCS (CIE 248:2022 model, Li et al. 2017 UCS), white at Y = 100 under
     /// `CAM16.ViewingConditions.displayD65`. Similar in scale to ΔE00 but not identical.
-    case cam16ucs
+    case cam16ucs = "cam16ucs"
 
     /// Short label for figures, e.g. "ΔE00".
     public var label: String {

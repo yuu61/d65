@@ -2,7 +2,9 @@ import D65Measurement
 import Foundation
 
 public enum ProbeHapticStrength: String, CaseIterable, Sendable {
-    case off, subtle, clear
+    case off = "off"
+    case subtle = "subtle"
+    case clear = "clear"
 
     public var label: String {
         switch self {

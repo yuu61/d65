@@ -55,3 +55,7 @@
 # redundantRawValues: SwiftLint の explicit_enum_raw_value が、生の値を明示するよう求める。
 --disable redundantAsync
 --disable redundantRawValues
+
+# 生の値や関連値を持つ case は 1 行に 1 つ書く
+--enable wrapEnumCases
+--wrap-enum-cases with-values

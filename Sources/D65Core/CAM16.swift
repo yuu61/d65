@@ -29,7 +29,7 @@ public enum CAM16 {
         /// (D = 1): the question is how far a white is from D65 for a viewer adapted to D65, so the
         /// target itself must be neutral. CAM16's formula would give D ≈ 0.91 here and leave D65 with
         /// chroma 1.7.
-        public static let displayD65 = ViewingConditions(
+        public static let displayD65 = Self(
             white: Chromaticity.d65.xyz(luminance: 100),
             adaptingLuminance: 64,
             adaptation: 1,

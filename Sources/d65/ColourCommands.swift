@@ -53,9 +53,9 @@ extension D65CLI {
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
             fail("can't read \(path)")
         }
-        do { return try PrimarySpectra(csv: text, source: URL(fileURLWithPath: path).lastPathComponent) }
-        catch let error as PrimarySpectra.ImportError { fail("\(path): \(error.description)") }
-        catch { fail("\(path): \(error)") }
+        do { return try PrimarySpectra(csv: text, source: URL(fileURLWithPath: path).lastPathComponent)
+        } catch let error as PrimarySpectra
+            .ImportError { fail("\(path): \(error.description)") } catch { fail("\(path): \(error)") }
     }
 
     static func runTarget(_ arguments: [String]) {

@@ -25,11 +25,11 @@ private final class FakeTable: TransferTableBackend, @unchecked Sendable {
         table = original
     }
 
-    func probe() throws -> DisplayTransferSnapshot {
+    func probe() -> DisplayTransferSnapshot {
         table
     }
 
-    func restore(_ snapshot: DisplayTransferSnapshot) throws {
+    func restore(_ snapshot: DisplayTransferSnapshot) {
         table = snapshot
         writes += 1
     }
@@ -189,7 +189,7 @@ private final class FakePlatform: AgentPlatform, @unchecked Sendable {
 private final class FakeClock: CalibrationClock {
     var now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func sleep(seconds: Double) async throws {
+    func sleep(seconds: Double) async {
         now.addTimeInterval(seconds)
     }
 }
@@ -211,7 +211,7 @@ final class CorrectionAgentTests: XCTestCase {
     private var platform: FakePlatform!
     private var store: CorrectionStore!
 
-    override func setUp() async throws {
+    override func setUp() async {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         platform = FakePlatform()
         platform.displays = [k27]
@@ -219,7 +219,7 @@ final class CorrectionAgentTests: XCTestCase {
         store = CorrectionStore(url: directory.appendingPathComponent("Corrections.json"))
     }
 
-    override func tearDown() async throws {
+    override func tearDown() async {
         try? FileManager.default.removeItem(at: directory)
     }
 

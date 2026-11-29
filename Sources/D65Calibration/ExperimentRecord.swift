@@ -182,7 +182,7 @@ public struct ExperimentRecord: Codable, Sendable {
     }
 
     /// Shared record codec preserves sub-second window times and invalid diagnostic values.
-    public static func decode(_ data: Data) throws -> ExperimentRecord {
+    public static func decode(_ data: Data) throws -> Self {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         decoder.nonConformingFloatDecodingStrategy = .convertFromString(
@@ -190,7 +190,7 @@ public struct ExperimentRecord: Codable, Sendable {
             negativeInfinity: "-Infinity",
             nan: "NaN",
         )
-        return try decoder.decode(ExperimentRecord.self, from: data)
+        return try decoder.decode(Self.self, from: data)
     }
 }
 

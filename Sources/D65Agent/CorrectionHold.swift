@@ -9,12 +9,12 @@ import Foundation
 @MainActor
 public final class CorrectionHold {
     public enum State: String, Sendable, Equatable {
-        case none
+        case none = "none"
         /// Applied while the user reviews it; not yet stored.
-        case previewing
-        case held
+        case previewing = "previewing"
+        case held = "held"
         /// Correction known but temporarily not applied (user toggle or before recalibrating).
-        case paused
+        case paused = "paused"
     }
 
     public private(set) var state: State = .none

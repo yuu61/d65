@@ -58,6 +58,7 @@ public final class WindowsOverlay: HostOverlay {
                 return 0
             }
             return MainActor.assumeIsolated {
+                // swiftlint:disable:next prefer_self_in_static_references - a C function pointer cannot capture Self
                 WindowsOverlay.overlays[UInt(bitPattern: window)]?.handle(window, message, wParam, lParam)
                     ?? DefWindowProcW(window, message, wParam, lParam)
             }
@@ -67,7 +68,7 @@ public final class WindowsOverlay: HostOverlay {
         RegisterClassExW(&windowClass)
     }
 
-    public func show(_ patch: CalibrationPatch) async throws {
+    public func show(_ patch: CalibrationPatch) async {
         open()
         outline = nil
         hint = nil

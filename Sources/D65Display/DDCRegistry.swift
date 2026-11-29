@@ -41,7 +41,7 @@ public struct DDCCandidate: Sendable {
 
     /// The single candidate whose EDID matches, or nil when none or several do. Two identical panels
     /// without serial numbers are refused rather than guessed.
-    public static func unique(in candidates: [DDCCandidate], matching identity: EDIDIdentity) -> DDCCandidate? {
+    public static func unique(in candidates: [Self], matching identity: EDIDIdentity) -> Self? {
         let matches = candidates.filter { $0.edid == identity }
         return matches.count == 1 ? matches[0] : nil
     }
@@ -91,6 +91,7 @@ public final class DDCRegistry: @unchecked Sendable {
                 return endpoint
             }
             endpoints[entryID] = nil // stale service: rebuild its transport on re-match
+
         case let .missing(since)?:
             if timing.now() - since < missingLifetime {
                 return nil

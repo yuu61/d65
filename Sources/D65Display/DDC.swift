@@ -16,7 +16,7 @@ public protocol DDCTransport: Sendable {
 
 /// Clock and sleep for the protocol's mandatory pauses, injectable so tests do not wait.
 public struct DDCTiming: Sendable {
-    public static let system = DDCTiming(
+    public static let system = Self(
         sleep: { Thread.sleep(forTimeInterval: max(0, $0)) },
         now: { ProcessInfo.processInfo.systemUptime },
     )

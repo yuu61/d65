@@ -15,7 +15,11 @@ import Observation
 @MainActor @Observable
 public final class SessionFlow {
     public enum Step: Int, CaseIterable, Sendable {
-        case prepare, connect, place, measure, review
+        case prepare = 0
+        case connect = 1
+        case place = 2
+        case measure = 3
+        case review = 4
 
         public var title: String {
             ["Prepare", "Connect", "Place", "Measure", "Review"][rawValue]
@@ -203,7 +207,7 @@ public final class SessionFlow {
         }
         let platform = platform
         return Task.detached(priority: .userInitiated) { [weak self] in
-            let settings = SessionFlow.readableSettings(platform.monitorReading(displayID: id))
+            let settings = Self.readableSettings(platform.monitorReading(displayID: id))
             await self?.applyMonitorSettings(settings, for: id)
         }
     }

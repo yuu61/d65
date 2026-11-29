@@ -57,7 +57,7 @@ private final class MemoryTables: TransferTableBackend, @unchecked Sendable {
     var writes = 0
     var failWrite = false
 
-    func probe() throws -> DisplayTransferSnapshot {
+    func probe() -> DisplayTransferSnapshot {
         snapshot
     }
 

@@ -4,21 +4,47 @@ import D65Measurement
 import Foundation
 
 public enum CalibrationState: String, Codable, Sendable {
-    case idle, measuring, applying, verifying, restoring, finished
+    case idle = "idle"
+    case measuring = "measuring"
+    case applying = "applying"
+    case verifying = "verifying"
+    case restoring = "restoring"
+    case finished = "finished"
 }
 
 public enum CalibrationOutcome: String, Codable, Sendable {
-    case measured, confirmed, converged, rejected, stoppedImproving, exhausted, cancelled, failed
+    case measured = "measured"
+    case confirmed = "confirmed"
+    case converged = "converged"
+    case rejected = "rejected"
+    case stoppedImproving = "stoppedImproving"
+    case exhausted = "exhausted"
+    case cancelled = "cancelled"
+    case failed = "failed"
 }
 
 public enum CalibrationMode: String, Codable, Sendable {
-    case measureOnly, calibrate, gammaTest, ddcTest, brightnessTest, effectTest
+    case measureOnly = "measureOnly"
+    case calibrate = "calibrate"
+    case gammaTest = "gammaTest"
+    case ddcTest = "ddcTest"
+    case brightnessTest = "brightnessTest"
+    case effectTest = "effectTest"
 }
 
 public struct CalibrationConfiguration: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
-        case mode, settlingSeconds, samplingSeconds, minimumSamples, maximumPasses, targetDeltaE, gate, metric, observer
-        case viewerObserver, primarySpectra
+        case mode = "mode"
+        case settlingSeconds = "settlingSeconds"
+        case samplingSeconds = "samplingSeconds"
+        case minimumSamples = "minimumSamples"
+        case maximumPasses = "maximumPasses"
+        case targetDeltaE = "targetDeltaE"
+        case gate = "gate"
+        case metric = "metric"
+        case observer = "observer"
+        case viewerObserver = "viewerObserver"
+        case primarySpectra = "primarySpectra"
     }
 
     public var mode: CalibrationMode
@@ -119,8 +145,8 @@ public struct ProbeIdentity: Codable, Hashable, Sendable {
 }
 
 public struct CalibrationPatch: Codable, Hashable, Sendable {
-    public static let white = CalibrationPatch("white", 1, 1, 1)
-    public static let sequence: [CalibrationPatch] = [
+    public static let white = Self("white", 1, 1, 1)
+    public static let sequence: [Self] = [
         .init("black", 0, 0, 0), .white, .init("red", 1, 0, 0), .init("green", 0, 1, 0),
         .init("blue", 0, 0, 1), .init("yellow", 1, 1, 0), .init("cyan", 0, 1, 1),
         .init("magenta", 1, 0, 1), .init("grey20", 0.2, 0.2, 0.2),
@@ -151,8 +177,16 @@ public enum CalibrationProgress: Sendable {
 
 /// Why a session failed, in a form a UI can explain without parsing `terminationReason`.
 public enum CalibrationFailure: String, Codable, Sendable {
-    case disconnected, displayChanged, invalidMeasurement, insufficientSamples, noConsensus
-    case invalidConfiguration, outputFailed, controlFailed, restorationFailed, other
+    case disconnected = "disconnected"
+    case displayChanged = "displayChanged"
+    case invalidMeasurement = "invalidMeasurement"
+    case insufficientSamples = "insufficientSamples"
+    case noConsensus = "noConsensus"
+    case invalidConfiguration = "invalidConfiguration"
+    case outputFailed = "outputFailed"
+    case controlFailed = "controlFailed"
+    case restorationFailed = "restorationFailed"
+    case other = "other"
 }
 
 /// The session finished and the display was restored, but its record could not be written.
@@ -163,7 +197,9 @@ public struct RecordSaveError: Error {
 
 public enum CalibrationError: Error, Equatable {
     case busy, disconnected, invalidConfiguration, invalidMeasurement, displayChanged
-    case controlUnavailable(UInt8), writeFailed(UInt8), restorationUnverified(UInt8)
+    case controlUnavailable(UInt8)
+    case writeFailed(UInt8)
+    case restorationUnverified(UInt8)
 }
 
 @MainActor

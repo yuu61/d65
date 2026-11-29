@@ -235,8 +235,7 @@ public final class CalibrationService {
         }
         endPlacement(closeOverlay: false)
         let selected: any CalibrationDisplay
-        do { selected = try platform.makeDisplay(displayID) }
-        catch {
+        do { selected = try platform.makeDisplay(displayID) } catch {
             presenter?.close()
             onEvent?(.runFailed("The display is no longer available."))
             return

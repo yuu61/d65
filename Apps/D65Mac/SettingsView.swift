@@ -6,7 +6,8 @@ struct SettingsView: View {
     enum Tab { case general, history }
 
     @ObservedObject var agent: AgentModel
-    @State var tab: Tab = .general
+
+    @State private var tab: Tab = .general
 
     var body: some View {
         TabView(selection: $tab) {

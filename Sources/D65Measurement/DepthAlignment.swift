@@ -3,7 +3,13 @@ import Foundation
 /// Advisory geometry, never a colour observer, screen identity, or contact detector.
 public struct DepthAlignmentReading: Codable, Hashable, Sendable {
     public enum Status: String, Codable, Sendable {
-        case starting, estimate, noReliableDepth, stopping, cooldown, finished, unavailable
+        case starting = "starting"
+        case estimate = "estimate"
+        case noReliableDepth = "noReliableDepth"
+        case stopping = "stopping"
+        case cooldown = "cooldown"
+        case finished = "finished"
+        case unavailable = "unavailable"
     }
 
     public let status: Status

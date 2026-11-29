@@ -43,7 +43,7 @@ public struct DisplayInfo: Identifiable, Hashable, Sendable {
     }
 
     /// The display D65 is for: the first external one, whatever the main display is.
-    public static func preferred(in displays: [DisplayInfo]) -> DisplayInfo? {
+    public static func preferred(in displays: [Self]) -> Self? {
         displays.first { !$0.isBuiltin } ?? displays.first
     }
 }

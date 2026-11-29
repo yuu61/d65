@@ -245,8 +245,7 @@ public final class CalibrationEngine {
         transition(.restoring, record: &record)
         probe.stop()
         if captured {
-            do { try display.restore() }
-            catch {
+            do { try display.restore() } catch {
                 record.restorationErrors.append(String(describing: error))
                 record.outcome = .failed
                 record.terminationReason = "Display restoration failed"
@@ -258,8 +257,10 @@ public final class CalibrationEngine {
         record.finishedAt = clock.now
         // A storage failure is surfaced to the caller, never silently presented as a saved experiment.
         // The record travels with the error so the caller can still present what was measured.
-        do { try recorder.save(record) }
-        catch { throw RecordSaveError(record: record, underlying: String(describing: error)) }
+        do { try recorder.save(record) } catch { throw RecordSaveError(
+            record: record,
+            underlying: String(describing: error),
+        ) }
         return record
     }
 
@@ -424,8 +425,7 @@ public final class CalibrationEngine {
     ) throws {
         var application = GainApplication(gains: gains, gamma: record.gamma, attemptedAt: clock.now)
         defer { record.applications.append(application) }
-        do { try display.setCumulativeGains(gains, gamma: record.gamma) }
-        catch {
+        do { try display.setCumulativeGains(gains, gamma: record.gamma) } catch {
             application.failure = String(describing: error)
             throw error
         }
@@ -441,8 +441,7 @@ public final class CalibrationEngine {
     ) throws {
         var attempt = ControlWriteAttempt(code: code, value: value, purpose: purpose, attemptedAt: clock.now)
         defer { record.controlWrites.append(attempt) }
-        do { try display.writeControl(code, value: value) }
-        catch {
+        do { try display.writeControl(code, value: value) } catch {
             attempt.failure = String(describing: error)
             throw error
         }

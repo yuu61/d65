@@ -14,8 +14,22 @@ import WinSDK
 @MainActor
 final class SessionWindow {
     enum Control: Int32 {
-        case display = 100, metric, viewer, measureOnly, importSpectra, removeSpectra, compare
-        case cancel = 120, next, back, startNow, discard, keep, tryAgain, done, resetColours
+        case display = 100
+        case metric = 101
+        case viewer = 102
+        case measureOnly = 103
+        case importSpectra = 104
+        case removeSpectra = 105
+        case compare = 106
+        case cancel = 120
+        case next = 121
+        case back = 122
+        case startNow = 123
+        case discard = 124
+        case keep = 125
+        case tryAgain = 126
+        case done = 127
+        case resetColours = 128
     }
 
     private typealias Row = PageView.Row
@@ -80,6 +94,7 @@ final class SessionWindow {
                 return 0
             }
             return MainActor.assumeIsolated {
+                // swiftlint:disable:next prefer_self_in_static_references - a C function pointer cannot capture Self
                 SessionWindow.windows[UInt(bitPattern: window)]?.receive(message, wParam, lParam)
                     ?? DefWindowProcW(window, message, wParam, lParam)
             }

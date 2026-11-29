@@ -7,7 +7,7 @@ struct SelfTest {
     private var failures = 0
 
     static func runAll() -> Bool {
-        var test = SelfTest()
+        var test = Self()
         return test.run()
     }
 

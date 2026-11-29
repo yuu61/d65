@@ -69,7 +69,13 @@ public enum AgentLogLevel: Sendable {
 }
 
 public enum AgentLogCategory: String, Sendable {
-    case lifecycle, display, correction, ddc, store, session, network
+    case lifecycle = "lifecycle"
+    case display = "display"
+    case correction = "correction"
+    case ddc = "ddc"
+    case store = "store"
+    case session = "session"
+    case network = "network"
 }
 
 /// Where the desktop host's log lines go: the agent's and the session flow's. Messages hold display

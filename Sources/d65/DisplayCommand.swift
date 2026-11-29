@@ -76,8 +76,7 @@ extension D65CLI {
                 }
                 try transaction.restore()
             } catch {
-                do { try transaction.restore() }
-                catch { fail("display restoration failed: \(error)") }
+                do { try transaction.restore() } catch { fail("display restoration failed: \(error)") }
                 fail("apply failed: \(error)")
             }
 

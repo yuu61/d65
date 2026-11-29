@@ -70,7 +70,7 @@ final class NetworkConnection: ProbeConnection {
 
     func start(onData: @escaping (Data) -> Void, onClose: @escaping () -> Void) {
         let close = { [weak self] in
-            guard let self, !self.closed else {
+            guard let self, !closed else {
                 return
             }
             closed = true

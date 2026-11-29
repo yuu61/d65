@@ -2,7 +2,7 @@ import Foundation
 
 /// Resolved linear-light channel gains. Blending is resolved before output or prediction.
 public struct RGBGains: Codable, Hashable, Sendable {
-    public static let identity = RGBGains(r: 1, g: 1, b: 1)
+    public static let identity = Self(r: 1, g: 1, b: 1)
 
     public var r: Double
     public var g: Double
@@ -35,9 +35,9 @@ public struct RGBGains: Codable, Hashable, Sendable {
     }
 
     /// Blend toward the identity by `alpha`: `1 + (gain - 1) * alpha`.
-    public func blended(alpha: Double) -> RGBGains {
+    public func blended(alpha: Double) -> Self {
         let a = min(max(alpha, 0), 1)
-        return RGBGains(
+        return Self(
             r: 1 + (r - 1) * a,
             g: 1 + (g - 1) * a,
             b: 1 + (b - 1) * a,
@@ -45,9 +45,9 @@ public struct RGBGains: Codable, Hashable, Sendable {
     }
 
     /// Scale so the largest channel is exactly 1 and every channel is in `(0, 1]`.
-    public func attenuated() -> RGBGains {
+    public func attenuated() -> Self {
         let peak = max(r, g, b, 1e-6)
-        return RGBGains(
+        return Self(
             r: clampPositive(r / peak),
             g: clampPositive(g / peak),
             b: clampPositive(b / peak),

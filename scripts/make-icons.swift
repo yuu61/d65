@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 typealias RGB = (r: CGFloat, g: CGFloat, b: CGFloat)
 
 struct Palette {
-    static let light = Palette(
+    static let light = Self(
         backgroundTop: (0.975, 0.975, 0.975),
         backgroundBottom: (0.855, 0.855, 0.855),
         ink: (0.086, 0.086, 0.086),
@@ -24,7 +24,7 @@ struct Palette {
         warm: (0.93, 0.60, 0.29),
         opaque: true,
     )
-    static let dark = Palette(
+    static let dark = Self(
         backgroundTop: (0.20, 0.20, 0.20),
         backgroundBottom: (0.075, 0.075, 0.075),
         ink: (0.93, 0.93, 0.93),
@@ -34,7 +34,7 @@ struct Palette {
         opaque: true,
     )
     /// iOS tints a greyscale icon itself; keep it monochrome and let the system colour it.
-    static let tinted = Palette(
+    static let tinted = Self(
         backgroundTop: (0, 0, 0),
         backgroundBottom: (0, 0, 0),
         ink: (1, 1, 1),

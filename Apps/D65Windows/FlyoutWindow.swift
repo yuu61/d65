@@ -62,6 +62,7 @@ final class FlyoutWindow {
                 return 0
             }
             return MainActor.assumeIsolated {
+                // swiftlint:disable:next prefer_self_in_static_references - a C function pointer cannot capture Self
                 FlyoutWindow.windows[UInt(bitPattern: window)]?.receive(message, wParam, lParam)
                     ?? DefWindowProcW(window, message, wParam, lParam)
             }

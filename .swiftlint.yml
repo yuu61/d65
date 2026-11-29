@@ -1,0 +1,90 @@
+# SwiftLint 0.65.1
+#
+# 方針
+# - すべてのルールを有効にする。
+# - 指摘はコードを直して消す。`// swiftlint:disable` での抑制は原則として使わない。
+# - コードの性質上どうしても避けられない場合だけ、理由を添えて行単位で抑制する。
+#   抑制が多くなるルールは、理由を添えて下の disabled_rules に入れる。
+# - 整形は SwiftFormat（.swiftformat）が受け持つ。整形系ルールは同じ結果になるように揃えてある。
+
+swiftlint_version: 0.65.1
+
+excluded:
+  - .build
+  - local
+
+opt_in_rules:
+  - all
+
+analyzer_rules:
+  - all
+
+disabled_rules:
+  # --- 互いに逆を要求するルールの片方 ---
+  # opening_brace（開き波括弧は同じ行）と逆。
+  - contrasted_opening_brace
+  # redundant_type_annotation（推論できる型は書かない）と逆。
+  - explicit_type_interface
+  # extension_access_modifier（アクセスレベルは extension にまとめる）と逆。
+  - no_extension_access_modifier
+  # redundant_self（不要な self を書かない）と逆。
+  - explicit_self
+  # discouraged_object_literal（色や画像のリテラルを使わない）と逆。
+  - object_literal
+  # explicit_enum_raw_value（生の値は必ず書く）と逆。保存形式と通信に使う値は、case の名前と同じでも明示する。
+  - redundant_string_enum_value
+
+  # --- SwiftFormat の整形結果と逆を要求するルール ---
+  # 既定の internal は書かない（SwiftFormat の redundantInternal）。
+  - explicit_acl
+  - explicit_top_level_acl
+
+  # --- このプロジェクトに当てはまらないルール ---
+  # テストは XCTest で書いている。Nimble は使っていない。
+  - prefer_nimble
+  # Swift 5 の利用者に配るライブラリ向け。このパッケージの利用者は同じリポジトリの中だけで、
+  # @preconcurrency を足すと隔離の検査が弱くなる。
+  - incompatible_concurrency_annotation
+  # 定数に接頭辞 k を求める。Swift の命名規約（API Design Guidelines）に合わない。
+  - prefixed_toplevel_constant
+
+  # --- コードの性質上、避けられない指摘が多いルール ---
+  # 色彩計算の係数（CIE、CAM16、CIEDE2000）と画面の寸法が大半を占める。
+  - no_magic_numbers
+  # case の順序に意味がある（手順の進み方、CaseIterable の表示順、整数の生の値）。
+  - sorted_enum_cases
+  # すべてのクラスに空の deinit を足すことになる。
+  - required_deinit
+  # ファイルは主題ごとに分けていて、エラー型や private な補助型はそれを使う型と同じファイルに置いている。
+  # 1 ファイル 1 宣言にすると private を internal に広げることになり、ファイル名も型の名前とは一致しない。
+  - one_declaration_per_file
+  - file_name
+
+# --- このプロジェクトに合わせた設定 ---
+
+# 座標と色の成分は、分野の用語として 1 文字の名前を使う（x, y, z / r, g, b / L*, a*, b* / u′, v′ / dx, dy）。
+identifier_name:
+  excluded:
+    - "^id$"
+    - "^[abglruvxyz]$"
+    - "^d[xy]$"
+
+# --- 整形を SwiftFormat に合わせるための設定 ---
+
+# 引数つきの属性も、プロパティでは同じ行に置く（SwiftFormat の --stored-var-attributes same-line）。
+attributes:
+  attributes_with_arguments_always_on_line_above: false
+
+# 文字列リテラルの中身は字下げの対象にしない。
+indentation_width:
+  include_multiline_strings: false
+
+# 条件や宣言が複数行にわたるとき、開き波括弧は単独の行に置く（SwiftFormat の wrapMultilineStatementBraces）。
+opening_brace:
+  ignore_multiline_type_headers: true
+  ignore_multiline_statement_conditions: true
+  ignore_multiline_function_signatures: true
+
+# 複数行のコレクションは末尾にカンマを付ける（SwiftFormat の trailingCommas）。
+trailing_comma:
+  mandatory_comma: true

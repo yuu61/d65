@@ -28,7 +28,14 @@ final class TrayApp {
 
     /// Menu command identifiers: fixed ones below 100, then ten per display row.
     private enum Command {
-        case toggle(Int), remove(Int), calibrate, resetColours, openFolder, startAtSignIn, quit, unknown
+        case toggle(Int)
+        case remove(Int)
+        case calibrate
+        case resetColours
+        case openFolder
+        case startAtSignIn
+        case quit
+        case unknown
 
         static let perRow: UINT = 10
 
@@ -198,7 +205,8 @@ final class TrayApp {
 
     func start() {
         if let step = Showcase.step {
-            return startShowcase(step)
+            startShowcase(step)
+            return
         }
         guard let handle = window.handle else {
             log.log(.fault, .lifecycle, "couldn’t create the message window; quitting")
@@ -440,8 +448,8 @@ final class TrayApp {
             _ = agent.rows
         } onChange: {
             onMain {
-                TrayApp.shared.refreshTray()
-                TrayApp.shared.observeAgent()
+                Self.shared.refreshTray()
+                Self.shared.observeAgent()
             }
         }
     }

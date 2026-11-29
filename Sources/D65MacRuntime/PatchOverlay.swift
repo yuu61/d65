@@ -26,7 +26,7 @@ final class ScreenPatchPresenter: HostOverlay {
         self.displayID = displayID
     }
 
-    func show(_ patch: CalibrationPatch) async throws {
+    func show(_ patch: CalibrationPatch) async {
         let view = open()
         view.outline = nil
         view.hint = nil
@@ -102,9 +102,11 @@ final class ScreenPatchPresenter: HostOverlay {
             case 53:
                 self?.onCancel?()
                 return true // Esc
+
             case 49:
                 self?.onStartNow?()
                 return true // Space
+
             default:
                 return false
             }

@@ -25,11 +25,17 @@ public enum DisplayOutputError: Error, Equatable {
 /// calibrations do not leak across modes.
 public struct DisplayModeKey: Codable, Hashable, Sendable {
     public enum DynamicRange: String, Codable, Hashable, Sendable {
-        case sdr, hdr10, dolbyVision
+        case sdr = "sdr"
+        case hdr10 = "hdr10"
+        case dolbyVision = "dolbyVision"
     }
 
     public enum Chroma: String, Codable, Hashable, Sendable {
-        case ycbcr420, ycbcr422, ycbcr444, rgbLimited, rgbFull
+        case ycbcr420 = "ycbcr420"
+        case ycbcr422 = "ycbcr422"
+        case ycbcr444 = "ycbcr444"
+        case rgbLimited = "rgbLimited"
+        case rgbFull = "rgbFull"
     }
 
     public var width: Int
@@ -65,8 +71,8 @@ public struct DisplayModeKey: Codable, Hashable, Sendable {
 public struct NullDisplayOutput: DisplayOutput {
     public init() {}
 
-    public func apply(_: RGBGains) throws {}
-    public func reset() throws {}
+    public func apply(_: RGBGains) {}
+    public func reset() {}
 }
 
 public struct DDCValue: Sendable, Equatable {

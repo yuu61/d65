@@ -7,14 +7,16 @@ import XCTest
 final class ProbeCompletionTests: XCTestCase {
     func testCancelledRunWithAnEarlierGoodPassStillAnnouncesCancellation() {
         guard case let .failure(code, _) = ProbeCompletionMessage.make(for: record(.cancelled)) else {
-            return XCTFail("cancel must not become an improved result")
+            XCTFail("cancel must not become an improved result")
+            return
         }
         XCTAssertEqual(code, LinkFailure.cancelled.rawValue)
     }
 
     func testMeasurementOnlyUsesInformationalCompletion() {
         guard case let .failure(code, _) = ProbeCompletionMessage.make(for: record(.measured)) else {
-            return XCTFail("expected a typed informational completion")
+            XCTFail("expected a typed informational completion")
+            return
         }
         XCTAssertEqual(code, LinkFailure.measurementComplete.rawValue)
     }
@@ -23,14 +25,16 @@ final class ProbeCompletionTests: XCTestCase {
         var record = record(.converged)
         record.restorationErrors = ["restore failed"]
         guard case let .failure(code, _) = ProbeCompletionMessage.make(for: record) else {
-            return XCTFail("restoration errors cannot announce success")
+            XCTFail("restoration errors cannot announce success")
+            return
         }
         XCTAssertEqual(code, LinkFailure.session.rawValue)
     }
 
     func testFailedRunWithEarlierGoodGainsStillAnnouncesFailure() {
         guard case let .failure(code, _) = ProbeCompletionMessage.make(for: record(.failed)) else {
-            return XCTFail("failed runs cannot announce success")
+            XCTFail("failed runs cannot announce success")
+            return
         }
         XCTAssertEqual(code, LinkFailure.session.rawValue)
     }
@@ -40,7 +44,8 @@ final class ProbeCompletionTests: XCTestCase {
         record.bestGains = nil
         record.bestDeltaE = nil
         guard case let .result(gains, before, after, verdict) = ProbeCompletionMessage.make(for: record) else {
-            return XCTFail("a rejected prediction is not a sensor failure")
+            XCTFail("a rejected prediction is not a sensor failure")
+            return
         }
         XCTAssertEqual(gains, .identity)
         XCTAssertEqual(before, after)
